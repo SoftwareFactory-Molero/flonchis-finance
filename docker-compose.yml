@@ -6,7 +6,9 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./data:/data
+      # Watchdog: carpeta donde el usuario pone CSVs
+      - ./data/imports:/data/imports
+      # SQLite: base de datos persistente
       - sqlite-data:/app/data
     environment:
       - DATABASE_URL=sqlite:////app/data/data.db

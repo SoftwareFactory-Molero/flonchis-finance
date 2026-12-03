@@ -1,7 +1,6 @@
 """Monitor de carpeta con Watchdog."""
 
 import os
-import time
 import logging
 from pathlib import Path
 from watchdog.observers import Observer
@@ -11,7 +10,8 @@ from services.csv_parser import parse_csv_file
 from services.categorizer import ingest_csv
 
 logger = logging.getLogger(__name__)
-IMPORT_DIR = Path("/data/imports")
+IMPORT_DIR = Path(os.getenv("IMPORT_DIR") or "/data/imports")
+
 
 class CSVHandler(FileSystemEventHandler):
     def on_created(self, event):
@@ -20,26 +20,28 @@ class CSVHandler(FileSystemEventHandler):
         filepath = Path(event.src_path)
         if filepath.suffix != ".csv":
             return
-        logger.info(f"New CSV detected: {filepath}")
+        logger.info("New CSV detected: %s", filepath)
         self._process_file(filepath)
 
     def _process_file(self, filepath: Path):
+        db = SessionLocal()
         try:
-            db = SessionLocal()
             movements = parse_csv_file(str(filepath))
             if not movements:
-                logger.warning(f"No movements parsed from {filepath}")
+                logger.warning("No movements parsed from %s", filepath)
                 return
 
             result = ingest_csv(db, movements)
-            logger.info(f"Ingested: {result}")
+            logger.info("Ingested: %s", result)
 
             # Rename processed
             processed_path = filepath.with_suffix(".processed")
             filepath.rename(processed_path)
-            db.close()
         except Exception as e:
-            logger.error(f"Error processing {filepath}: {e}")
+            logger.error("Error processing %s: %s", filepath, e)
+        finally:
+            db.close()
+
 
 def start_watcher():
     """Inicia el watcher en background."""
@@ -48,5 +50,5 @@ def start_watcher():
     observer = Observer()
     observer.schedule(event_handler, str(IMPORT_DIR), recursive=False)
     observer.start()
-    logger.info(f"Watcher started on {IMPORT_DIR}")
+    logger.info("Watcher started on %s", IMPORT_DIR)
     return observer

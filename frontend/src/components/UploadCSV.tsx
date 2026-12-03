@@ -1,7 +1,6 @@
 /** Upload CSV component. */
 
 import { useState, useRef } from 'react';
-import { movements, dashboard } from '../api/client';
 
 interface UploadCSVProps {
   onUploadComplete: () => void;
