@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { dashboard, movements } from './api/client';
 import { DashboardSummary, CategoryStat, Movement } from './types';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, ResponsiveContainer, Legend } from 'recharts';
+import UploadCSV from './components/UploadCSV';
 
 const COLORS = ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#6366f1'];
 
@@ -48,6 +49,9 @@ function App() {
       </header>
 
       <main className="p-6 max-w-7xl mx-auto space-y-6">
+        {/* Upload CSV */}
+        <UploadCSV onUploadComplete={fetchData} />
+
         {/* Summary Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">

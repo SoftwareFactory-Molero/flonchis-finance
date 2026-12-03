@@ -22,6 +22,12 @@ class MovementResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class IngestResult(BaseModel):
+    inserted: int
+    skipped_duplicates: int
+    categorized: int
+    errors: int
+
 class DashboardSummary(BaseModel):
     income: float
     expenses: float

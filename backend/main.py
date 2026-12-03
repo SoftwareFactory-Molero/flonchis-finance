@@ -30,10 +30,12 @@ app.add_middleware(
 from api.routes.movements import router as movements_router
 from api.routes.dashboard import router as dashboard_router
 from api.routes.categories import router as categories_router
+from api.routes.ingest import router as ingest_router
 
 app.include_router(movements_router)
 app.include_router(dashboard_router)
 app.include_router(categories_router)
+app.include_router(ingest_router)
 
 @app.get("/api/health")
 def health():
