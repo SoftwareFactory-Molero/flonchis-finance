@@ -2,13 +2,7 @@
 
 import httpx
 import os
-from services.categorizer import CATEGORIES
-
-OLLAMA_URL = os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434")
-
-SYSTEM_PROMPT = """Eres un categorizador financiero experto. Clasifica cada movimiento bancario
-en EXACTAMENTE UNA de estas categorías. Responde solo con el nombre de la categoría.
-"""
+from services.constants import CATEGORIES, OLLAMA_URL, SYSTEM_PROMPT
 
 def classify_batch(movements) -> str:
     """Envía un movimiento a Ollama y devuelve la categoría."""

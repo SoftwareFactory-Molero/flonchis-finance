@@ -2,6 +2,8 @@
 
 from sqlalchemy.orm import Session
 from models.base import MovementModel
+from services.csv_parser import Movement
+
 
 def is_duplicate(db: Session, movement_hash: str) -> bool:
     """Verifica si un hash ya existe en la BD."""

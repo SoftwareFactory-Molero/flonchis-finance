@@ -2,31 +2,47 @@
 
 import csv
 from datetime import datetime
-from models.movement import Movement
 
-def parse_csv_file(filepath: str) -> list[Movement]:
-    """Parsea un CSV bancario y devuelve lista de Movement."""
+
+class Movement:
+    """Movimiento bancario simple."""
+    __slots__ = ("date", "value_date", "description", "extra", "amount", "balance", "category", "hash")
+
+    def __init__(self, date: str, value_date: str | None, description: str,
+                 extra: str, amount: float, balance: float | None):
+        self.date = date
+        self.value_date = value_date
+        self.description = description
+        self.extra = extra
+        self.amount = amount
+        self.balance = balance
+        self.category: str | None = None
+        self.hash: str = ""
+
+
+def parse_csv_file(filepath: str) -> list:
+    """Parsea un CSV bancario y devuelve lista de Movement objects."""
     movements = []
     with open(filepath, "r", encoding="utf-8") as f:
         reader = csv.DictReader(f, delimiter=";")
         for row in reader:
             try:
-                # Parsear fecha DD/MM/YYYY
                 date_str = row.get("Fecha", "").strip()
+                if not date_str:
+                    continue
                 date_val = datetime.strptime(date_str, "%d/%m/%Y")
                 date_normalized = date_val.strftime("%Y-%m-%d")
 
-                # Parsear valor DD/MM/YYYY o vacío
                 value_date_str = row.get("Fecha valor", "").strip()
                 value_date = None
                 if value_date_str:
                     value_date = datetime.strptime(value_date_str, "%d/%m/%Y").strftime("%Y-%m-%d")
 
-                # Parsear importe (coma decimal)
-                amount_str = row.get("Importe", "0").strip().replace(",", ".")
-                amount = float(amount_str)
+                amount_str = row.get("Importe", "0").strip()
+                if not amount_str:
+                    amount_str = "0"
+                amount = float(amount_str.replace(",", "."))
 
-                # Saldo
                 balance_str = row.get("Saldo", "").strip()
                 balance = None
                 if balance_str:
@@ -36,15 +52,16 @@ def parse_csv_file(filepath: str) -> list[Movement]:
                     date=date_normalized,
                     value_date=value_date,
                     description=row.get("Movimiento", "").strip(),
-                    extra=row.get("Mas datos", "").strip(),
+                    extra=(row.get("Mas datos", "") or "").strip(),
                     amount=amount,
                     balance=balance,
                 )
                 movement.hash = _compute_hash(movement.date, movement.description, movement.amount)
                 movements.append(movement)
-            except (ValueError, KeyError):
-                continue  # Saltar filas malformed
+            except (ValueError, KeyError, TypeError):
+                continue
     return movements
+
 
 def _compute_hash(date: str, description: str, amount: float) -> str:
     import hashlib
