@@ -25,3 +25,13 @@ env/
 
 # OS
 .DS_Store
+
+# Node
+node_modules/
+frontend/dist/
+
+# Test
+.pytest_cache/
+
+# Data
+data/

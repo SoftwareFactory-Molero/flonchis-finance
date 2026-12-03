@@ -1,4 +1,4 @@
-"""API client."""
+/* API client. */
 
 const API_BASE = "/api";
 
