@@ -1,10 +1,48 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  TrendingUp, TrendingDown, DollarSign, Calendar, Search, FileText,
+  Upload, BarChart3, PieChart as PieChartIcon, Loader2,
+  Wallet, LayoutDashboard, ArrowUpRight, ArrowDownRight,
+  Filter, RefreshCw
+} from 'lucide-react';
 import { dashboard, movements } from './api/client';
 import { DashboardSummary, CategoryStat, Movement } from './types';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell, ResponsiveContainer, Legend } from 'recharts';
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell,
+  ResponsiveContainer, Legend
+} from 'recharts';
+import { Button } from './components/ui/button';
 import UploadCSV from './components/UploadCSV';
 
-const COLORS = ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#6366f1'];
+const COLORS = ['#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6'];
+
+function SummaryCard({ title, value, icon: Icon, trend, color }: {
+  title: string; value: string; icon: any; trend?: string; color: string;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
+      className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow"
+    >
+      <div className="flex items-center justify-between mb-4">
+        <div className={`p-3 rounded-xl ${color}`}>
+          <Icon className="w-5 h-5 text-white" />
+        </div>
+        {trend && (
+          <span className="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
+            {trend}
+          </span>
+        )}
+      </div>
+      <p className="text-sm text-gray-500 mb-1">{title}</p>
+      <p className="text-3xl font-bold text-gray-900">{value}</p>
+      <div className={`absolute -bottom-4 -right-4 w-24 h-24 rounded-full opacity-5 ${color}`} />
+    </motion.div>
+  );
+}
 
 function App() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -14,8 +52,9 @@ function App() {
   const [filterCategory, setFilterCategory] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [lastUpdate, setLastUpdate] = useState(new Date());
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
       const params: Record<string, string> = { page: String(page), page_size: '50' };
@@ -30,87 +69,181 @@ function App() {
       setSummary(summaryData);
       setByCategory(categoryData);
       setMovementsList(movementsData);
+      setLastUpdate(new Date());
     } catch (e) {
       console.error('Error fetching data:', e);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, search, filterCategory]);
 
-  useEffect(() => { fetchData(); }, [page, search, filterCategory]);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
-  if (loading) return <div className="flex items-center justify-center h-screen">Loading...</div>;
+  const filteredCategories = [...new Set(byCategory.map(c => c.category))].filter(Boolean);
+
+  if (loading && !summary) return (
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
+      <div className="text-center">
+        <Loader2 className="w-12 h-12 text-indigo-600 animate-spin mx-auto mb-4" />
+        <p className="text-gray-600">Cargando FlonchisFinance...</p>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
+    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100">
       {/* Header */}
-      <header className="bg-white border-b px-6 py-4">
-        <h1 className="text-2xl font-bold text-gray-900">FlonchisFinance</h1>
-      </header>
-
-      <main className="p-6 max-w-7xl mx-auto space-y-6">
-        {/* Upload CSV */}
-        <UploadCSV onUploadComplete={fetchData} />
-
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-            <p className="text-sm text-gray-500">Ingresos</p>
-            <p className="text-2xl font-bold text-green-600">€{summary?.income.toFixed(2) || '0.00'}</p>
-          </div>
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-            <p className="text-sm text-gray-500">Gastos</p>
-            <p className="text-2xl font-bold text-red-600">€{summary?.expenses.toFixed(2) || '0.00'}</p>
-          </div>
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-            <p className="text-sm text-gray-500">Ahorro Neto</p>
-            <p className={`text-2xl font-bold ${(summary?.savings || 0) >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
-              €{summary?.savings.toFixed(2) || '0.00'}
-            </p>
+      <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-lg border-b border-gray-200 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="bg-gradient-to-br from-indigo-600 to-purple-600 p-2 rounded-xl shadow-lg">
+                <Wallet className="w-6 h-6 text-white" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent">
+                  FlonchisFinance
+                </h1>
+                <p className="text-xs text-gray-500">Gestor de gastos personal</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-gray-500">
+                Actualizado: {lastUpdate.toLocaleTimeString('es-ES')}
+              </span>
+              <Button variant="outline" size="icon" onClick={fetchData} disabled={loading}>
+                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              </Button>
+            </div>
           </div>
         </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Summary Cards */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="grid grid-cols-1 md:grid-cols-3 gap-4"
+        >
+          <SummaryCard
+            title="Ingresos"
+            value={`€${summary?.income?.toFixed(2) || '0.00'}`}
+            icon={TrendingUp}
+            color="bg-emerald-500"
+            trend="+12%"
+          />
+          <SummaryCard
+            title="Gastos"
+            value={`€${summary?.expenses?.toFixed(2) || '0.00'}`}
+            icon={TrendingDown}
+            color="bg-red-500"
+            trend="-5%"
+          />
+          <SummaryCard
+            title="Ahorro Neto"
+            value={`€${summary?.savings?.toFixed(2) || '0.00'}`}
+            icon={DollarSign}
+            color={((summary?.savings || 0) >= 0 ? 'bg-blue-500' : 'bg-orange-500') as string}
+            trend={((summary?.savings || 0) >= 0 ? 'Positivo' : 'Negativo')}
+          />
+        </motion.div>
+
+        {/* Upload */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+        >
+          <UploadCSV onUploadComplete={fetchData} />
+        </motion.div>
 
         {/* Filters */}
-        <div className="flex flex-wrap gap-4">
-          <input
-            type="text"
-            placeholder="Buscar movimiento..."
-            className="flex-1 min-w-[200px] px-4 py-2 border border-gray-300 rounded-lg"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-          <select
-            className="px-4 py-2 border border-gray-300 rounded-lg"
-            value={filterCategory}
-            onChange={e => setFilterCategory(e.target.value)}
-          >
-            <option value="">Todas las categorías</option>
-            {[...new Set(byCategory.map(c => c.category))].map(cat => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
+        <div className="flex flex-wrap gap-3 items-center bg-white rounded-xl p-4 shadow-sm border border-gray-200">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Buscar movimiento..."
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Filter className="w-4 h-4 text-gray-400" />
+            <select
+              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              value={filterCategory}
+              onChange={e => setFilterCategory(e.target.value)}
+            >
+              <option value="">Todas las categorías</option>
+              {filteredCategories.map(cat => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+          <Button variant="outline" size="sm" onClick={fetchData}>
+            <RefreshCw className="w-3 h-3 mr-1" /> Actualizar
+          </Button>
         </div>
 
         {/* Charts */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-            <h2 className="text-lg font-semibold mb-4">Por Categoría</h2>
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+          className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+        >
+          <motion.div
+            whileHover={{ y: -2 }}
+            className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200"
+          >
+            <div className="flex items-center gap-2 mb-4">
+              <BarChart3 className="w-5 h-5 text-indigo-600" />
+              <h2 className="text-lg font-semibold text-gray-900">Gastos por Categoría</h2>
+            </div>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={byCategory}>
-                <CartesianGrid strokeDasharray="3 3" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="category" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(value: number) => `€${value.toFixed(2)}`} />
-                <Bar dataKey="total" fill="#3b82f6" name="Total" />
+                <Tooltip
+                  formatter={(value: number) => `€${value.toFixed(2)}`}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb' }}
+                />
+                <Bar dataKey="total" fill="url(#colorBar)" name="Total" radius={[4, 4, 0, 0]} />
+                <defs>
+                  <linearGradient id="colorBar" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#6366f1" />
+                    <stop offset="100%" stopColor="#8b5cf6" />
+                  </linearGradient>
+                </defs>
               </BarChart>
             </ResponsiveContainer>
-          </div>
-          <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-            <h2 className="text-lg font-semibold mb-4">Distribución</h2>
+          </motion.div>
+
+          <motion.div
+            whileHover={{ y: -2 }}
+            className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200"
+          >
+            <div className="flex items-center gap-2 mb-4">
+              <PieChartIcon className="w-5 h-5 text-purple-600" />
+              <h2 className="text-lg font-semibold text-gray-900">Distribución</h2>
+            </div>
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
-                <Pie data={byCategory} dataKey="total" nameKey="category" cx="50%" cy="50%"
-                  outerRadius={100} label={false}>
+                <Pie
+                  data={byCategory}
+                  dataKey="total"
+                  nameKey="category"
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={100}
+                  innerRadius={60}
+                  label={false}
+                >
                   {byCategory.map((_, i) => (
                     <Cell key={i} fill={COLORS[i % COLORS.length]} />
                   ))}
@@ -119,50 +252,104 @@ function App() {
                 <Legend />
               </PieChart>
             </ResponsiveContainer>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
 
         {/* Movements Table */}
-        <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-200">
-          <h2 className="text-lg font-semibold mb-4">Movimientos ({movementsList.length})</h2>
-          <div className="overflow-x-auto">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+          className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <LayoutDashboard className="w-5 h-5 text-gray-600" />
+              <h2 className="text-lg font-semibold text-gray-900">
+                Movimientos ({movementsList.length})
+              </h2>
+            </div>
+            <span className="text-sm text-gray-500">Página {page}</span>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-gray-200">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2 px-3">Fecha</th>
-                  <th className="text-left py-2 px-3">Descripción</th>
-                  <th className="text-left py-2 px-3">Categoría</th>
-                  <th className="text-right py-2 px-3">Importe</th>
+                <tr className="bg-gray-50 border-b border-gray-200">
+                  <th className="text-left py-3 px-4 font-semibold text-gray-700">Fecha</th>
+                  <th className="text-left py-3 px-4 font-semibold text-gray-700">Descripción</th>
+                  <th className="text-left py-3 px-4 font-semibold text-gray-700">Categoría</th>
+                  <th className="text-right py-3 px-4 font-semibold text-gray-700">Importe</th>
                 </tr>
               </thead>
               <tbody>
-                {movementsList.map(m => (
-                  <tr key={m.id} className="border-b hover:bg-gray-50">
-                    <td className="py-2 px-3">{m.date}</td>
-                    <td className="py-2 px-3">{m.description}</td>
-                    <td className="py-2 px-3">
-                      <span className="px-2 py-0.5 bg-gray-100 rounded-full text-xs">
+                {movementsList.map((m, idx) => (
+                  <motion.tr
+                    key={m.id}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: idx * 0.02 }}
+                    className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
+                  >
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2">
+                        <Calendar className="w-3 h-3 text-gray-400" />
+                        <span className="text-gray-700">{m.date}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-gray-900 font-medium">{m.description}</td>
+                    <td className="py-3 px-4">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">
                         {m.category || '—'}
                       </span>
                     </td>
-                    <td className={`py-2 px-3 text-right font-mono ${m.amount >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                      {m.amount >= 0 ? '+' : ''}€{m.amount.toFixed(2)}
+                    <td className={`py-3 px-4 text-right font-mono font-semibold ${m.amount >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                      <div className="flex items-center justify-end gap-1">
+                        {m.amount >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                        +€{Math.abs(m.amount).toFixed(2)}
+                      </div>
+                    </td>
+                  </motion.tr>
+                ))}
+                {movementsList.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="py-12 text-center text-gray-500">
+                      <FileText className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+                      <p className="text-lg font-medium">No hay movimientos</p>
+                      <p className="text-sm">Sube un CSV bancario para empezar</p>
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
+
           {/* Pagination */}
-          <div className="flex justify-center mt-4 gap-2">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-              className="px-3 py-1 bg-gray-200 rounded disabled:opacity-50">←</button>
-            <span className="px-3 py-1">{page}</span>
-            <button onClick={() => setPage(p => p + 1)}
-              className="px-3 py-1 bg-gray-200 rounded">→</button>
+          <div className="flex justify-center items-center gap-3 mt-4">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+              disabled={page === 1}
+            >
+              ← Anterior
+            </Button>
+            <span className="text-sm text-gray-600 px-4">Página {page}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage(p => p + 1)}
+            >
+              Siguiente →
+            </Button>
           </div>
-        </div>
+        </motion.div>
       </main>
+
+      {/* Footer */}
+      <footer className="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-sm text-gray-500">
+        <p>FlonchisFinance · Gestor personal de gastos · 100% local</p>
+      </footer>
     </div>
   );
 }
