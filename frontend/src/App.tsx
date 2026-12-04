@@ -10,7 +10,7 @@ import { dashboard, movements, categories } from './api/client';
 import { DashboardSummary, CategoryStat, Movement } from './types';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell,
-  ResponsiveContainer, Legend
+  ResponsiveContainer
 } from 'recharts';
 import { Button } from './components/ui/button';
 import UploadCSV from './components/UploadCSV';
@@ -136,6 +136,12 @@ function App() {
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const filteredCategories = [...new Set(byCategory.map(c => c.category))].filter(Boolean);
+
+  // Pie chart data: valores absolutos, sin categorías vacías
+  const pieData = byCategory.filter(c => Math.abs(c.total) > 0).map(c => ({
+    ...c,
+    total: Math.abs(c.total),
+  }));
 
   // Inline recategorize
   const handleRecategorize = async (id: number, category: string) => {
@@ -296,7 +302,7 @@ function App() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="category" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(value: number) => `€${value.toFixed(2)}`}
+                <Tooltip formatter={(value: number) => `€${Math.abs(value).toFixed(2)}`}
                   contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb' }} />
                 <Bar dataKey="total" name="Total" radius={[4, 4, 0, 0]}>
                   {byCategory.map((entry, i) => (
@@ -313,18 +319,27 @@ function App() {
               <PieChartIcon className="w-5 h-5 text-purple-600" />
               <h2 className="text-lg font-semibold text-gray-900">Distribución</h2>
             </div>
-            <ResponsiveContainer width="100%" height={300}>
+            <ResponsiveContainer width="100%" height={280}>
               <PieChart>
-                <Pie data={byCategory} dataKey="total" nameKey="category"
-                  cx="50%" cy="50%" outerRadius={100} innerRadius={60} label={false}>
-                  {byCategory.map((_, i) => (
-                    <Cell key={i} fill={palette[byCategory[i]?.category || ''] || COLORS[i % COLORS.length]} />
+                <Pie data={pieData} dataKey="total" nameKey="category"
+                  cx="50%" cy="50%" outerRadius={90} innerRadius={45}
+                  label={false} isAnimationActive={false}>
+                  {pieData.map((entry, i) => (
+                    <Cell key={`cell-${i}`} fill={palette[entry.category] || COLORS[i % COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip formatter={(value: number) => `€${value.toFixed(2)}`} />
-                <Legend />
+                <Tooltip formatter={(value: number) => `€${value.toFixed(2)}`}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb' }} />
               </PieChart>
             </ResponsiveContainer>
+            <div className="flex flex-wrap justify-center gap-2 mt-1">
+              {pieData.map((entry, i) => (
+                <div key={i} className="flex items-center gap-1.5 text-xs text-gray-600">
+                  <div className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: palette[entry.category] || COLORS[i % COLORS.length] }} />
+                  <span>{entry.category}</span>
+                </div>
+              ))}
+            </div>
           </motion.div>
         </motion.div>
 
