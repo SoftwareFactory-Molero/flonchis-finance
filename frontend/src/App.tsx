@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   TrendingUp, TrendingDown, DollarSign, Calendar, Search, FileText,
-  Upload, BarChart3, PieChart as PieChartIcon, Loader2,
+  BarChart3, PieChart as PieChartIcon, Loader2,
   Wallet, LayoutDashboard, ArrowUpRight, ArrowDownRight,
   Filter, RefreshCw
 } from 'lucide-react';
