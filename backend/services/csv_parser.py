@@ -33,38 +33,150 @@ def parse_csv_string(content: str) -> list:
     return _parse_csv_content(content)
 
 
+def _detect_delimiter(line: str) -> str:
+    """Detecta el delimitador más común."""
+    for delim in [';', ',', '\t', '|']:
+        if delim in line:
+            return delim
+    return ','
+
+
+def _parse_amount_str(amount_str: str) -> float | None:
+    """Parse amount string handling thousands/decimal separators and negative indicators."""
+    if not amount_str or amount_str in ('-', '0', '0.00', '0,00'):
+        return None
+    
+    # Clean: remove €, spaces
+    amount_str = amount_str.replace('€', '').replace('€', '').strip().replace(' ', '')
+    if not amount_str:
+        return None
+    
+    # Handle negative indicators FIRST
+    is_negative = False
+    if amount_str.startswith('(') and amount_str.endswith(')'):
+        is_negative = True
+        amount_str = amount_str[1:-1]
+    elif amount_str.endswith('-'):
+        is_negative = True
+        amount_str = amount_str[:-1]
+    elif amount_str.startswith('-'):
+        is_negative = True
+        amount_str = amount_str[1:]
+    
+    if not amount_str:
+        return None
+    
+    # Handle thousands/decimal separators
+    dot_positions = [i for i, c in enumerate(amount_str) if c == '.']
+    comma_positions = [i for i, c in enumerate(amount_str) if c == ',']
+    
+    if dot_positions and comma_positions:
+        if comma_positions[-1] > dot_positions[-1]:
+            # European: 1.500,00
+            amount_str = amount_str.replace('.', '').replace(',', '.')
+        else:
+            # US: 1,500.00
+            amount_str = amount_str.replace(',', '')
+    elif comma_positions:
+        last_comma = comma_positions[-1]
+        after_comma = amount_str[last_comma + 1:]
+        if len(after_comma) == 3 and after_comma.isdigit():
+            amount_str = amount_str.replace(',', '')
+        else:
+            amount_str = amount_str.replace(',', '.')
+    elif dot_positions:
+        if len(dot_positions) > 1:
+            amount_str = amount_str.replace('.', '')
+    
+    try:
+        val = float(amount_str)
+        return -val if is_negative else val
+    except ValueError:
+        return None
+
+
 def _parse_csv_content(content: str) -> list:
     """Parsea contenido CSV y devuelve lista de Movement objects."""
     movements = []
-    reader = csv.DictReader(io.StringIO(content), delimiter=";")
+    
+    if not content.strip():
+        return []
+    
+    # Detect delimiter from first line
+    first_line = content.strip().split('\n')[0]
+    delimiter = _detect_delimiter(first_line)
+    
+    reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
+    
+    # Normalize column names (lowercase, strip)
+    if reader.fieldnames:
+        reader.fieldnames = [fn.strip().lower() for fn in reader.fieldnames]
+    
     for row in reader:
         try:
-            date_str = row.get("Fecha", "").strip()
+            # Normalize keys (strip whitespace)
+            row = {k.strip().lower(): (v.strip() if v else '') for k, v in row.items() if k is not None}
+            
+            # Extract date - try common column names
+            date_str = row.get('fecha', row.get('fecha operacion', row.get('date', '')))
             if not date_str:
                 continue
-            date_val = datetime.strptime(date_str, "%d/%m/%Y")
-            date_normalized = date_val.strftime("%Y-%m-%d")
+            
+            # Parse date - try multiple formats
+            date_normalized = None
+            for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d/%m/%y', '%m/%d/%Y'):
+                try:
+                    date_val = datetime.strptime(date_str, fmt)
+                    date_normalized = date_val.strftime('%Y-%m-%d')
+                    break
+                except ValueError:
+                    continue
+            
+            if not date_normalized:
+                continue
 
-            value_date_str = row.get("Fecha valor", "").strip()
+            # Extract value date
+            value_date_str = row.get('fecha valor', row.get('date value', ''))
             value_date = None
             if value_date_str:
-                value_date = datetime.strptime(value_date_str, "%d/%m/%Y").strftime("%Y-%m-%d")
+                for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d/%m/%y'):
+                    try:
+                        value_date = datetime.strptime(value_date_str, fmt).strftime('%Y-%m-%d')
+                        break
+                    except ValueError:
+                        continue
 
-            amount_str = row.get("Importe", "0").strip()
+            # Extract amount
+            amount_str = row.get('importe', row.get('amount', row.get('import', row.get('importe/nombre', ''))))
+            
+            # If no amount found, try to find a numeric column
             if not amount_str:
-                amount_str = "0"
-            amount = float(amount_str.replace(",", "."))
+                for col in ['debit', 'cargo', 'debe', 'd', 'debito']:
+                    if row.get(col, ''):
+                        amount_str = row[col]
+                        break
+            
+            amount = _parse_amount_str(amount_str)
+            if amount is None:
+                continue
 
-            balance_str = row.get("Saldo", "").strip()
-            balance = None
-            if balance_str:
-                balance = float(balance_str.replace(",", "."))
+            # Extract balance
+            balance_str = row.get('saldo', row.get('balance', ''))
+            balance = _parse_amount_str(balance_str)
+
+            # Extract description
+            description = row.get('movimiento', row.get('descripcion', row.get('description', row.get('concepto', row.get('detalle', '')))))
+            if not description:
+                description = 'Sin descripción'
+
+            # Extract extra info
+            extra = row.get('mas datos', row.get('extra', row.get('referencia', row.get('notas', ''))))
 
             movement = Movement(
                 date=date_normalized,
                 value_date=value_date,
-                description=row.get("Movimiento", "").strip(),
-                extra=(row.get("Mas datos", "") or "").strip(),
+                description=description,
+                extra=extra,
                 amount=amount,
                 balance=balance,
             )

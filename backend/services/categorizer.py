@@ -32,7 +32,8 @@ def categorize_movement(db: Session, movement) -> str:
     if category and category in CATEGORIES:
         return category
 
-    return "No clasificado"
+    # Default fallback
+    return "Sin clasificar"
 
 def ingest_csv(db: Session, movements: list) -> dict:
     """Ingesta completa: parsea, deduplica y categoriza."""
@@ -46,10 +47,6 @@ def ingest_csv(db: Session, movements: list) -> dict:
             continue
 
         category = categorize_movement(db, m)
-        if category == "No clasificado":
-            # No insertar en DB, flag para revisión manual
-            continue
-
         insert_movement(db, m.hash, m.date, m.description, m.amount,
                         category=category, value_date=m.value_date,
                         extra=m.extra, balance=m.balance)
