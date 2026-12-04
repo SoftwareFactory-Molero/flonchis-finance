@@ -4,21 +4,59 @@ from fastapi import APIRouter, Depends, HTTPException, Form
 from sqlalchemy.orm import Session
 from sqlalchemy import distinct
 from database import get_db
-from models.base import RuleModel, MovementModel
+from models.base import RuleModel, MovementModel, CategoryModel
 
 router = APIRouter(prefix="/api/categories", tags=["categories"])
 
 
 @router.get("")
 def list_categories(db: Session = Depends(get_db)):
-    """Lista de categorías únicas (de reglas + movimientos)."""
-    rules = db.query(RuleModel).all()
-    cats = {r.category for r in rules if r.category}
-    db_cats = db.query(distinct(MovementModel.category)).all()
-    for c in db_cats:
-        if c[0]:
-            cats.add(c[0])
-    return sorted(cats)
+    """Lista de categorías configurables."""
+    cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
+    return [{"id": c.id, "name": c.name} for c in cats]
+
+
+@router.get("/active")
+def list_active_categories(db: Session = Depends(get_db)):
+    """Lista de nombres de categoría para selects."""
+    cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
+    return [c.name for c in cats]
+
+
+@router.post("")
+def create_category(
+    name: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    """Crea una categoría."""
+    if not name or not name.strip():
+        raise HTTPException(400, "El nombre es obligatorio")
+    existing = db.query(CategoryModel).filter(
+        CategoryModel.name.ilike(name.strip())
+    ).first()
+    if existing:
+        raise HTTPException(400, "La categoría ya existe")
+    cat = CategoryModel(name=name.strip())
+    db.add(cat)
+    db.commit()
+    return {"id": cat.id, "name": cat.name}
+
+
+@router.delete("/categories/{cat_id}")
+def delete_category(cat_id: int, db: Session = Depends(get_db)):
+    """Elimina una categoría."""
+    cat = db.query(CategoryModel).get(cat_id)
+    if not cat:
+        raise HTTPException(404, "Categoría no encontrada")
+    used = db.query(RuleModel).filter(RuleModel.category == cat.name).count()
+    if used > 0:
+        raise HTTPException(400, f"La categoría tiene {used} regla(s) asociada(s)")
+    used = db.query(MovementModel).filter(MovementModel.category == cat.name).count()
+    if used > 0:
+        raise HTTPException(400, f"La categoría tiene {used} movimiento(s) asociado(s)")
+    db.delete(cat)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/rules")
@@ -56,7 +94,7 @@ def delete_rule(rule_id: int, db: Session = Depends(get_db)):
 
 @router.get("/uncategorized")
 def list_uncategorized(limit: int = 50, db: Session = Depends(get_db)):
-    """Movimientos sin categorizar (No clasificado o Sin clasificar)."""
+    """Movimientos sin categorizar."""
     moves = (
         db.query(MovementModel)
         .filter(MovementModel.category.in_(["No clasificado", "Sin clasificar"]))
@@ -80,15 +118,29 @@ def list_uncategorized(limit: int = 50, db: Session = Depends(get_db)):
 def categorize_movement(
     movement_id: int,
     category: str = Form(...),
+    auto_keyword: str = Form("", alias="auto_keyword"),
     db: Session = Depends(get_db),
 ):
-    """Categoriza un movimiento individual."""
+    """Categoriza un movimiento y opcionalmente crea una regla."""
     move = db.query(MovementModel).get(movement_id)
     if not move:
         raise HTTPException(404, "Movimiento no encontrado")
     move.category = category
     db.commit()
-    return {"id": move.id, "category": move.category}
+
+    # Auto-create rule if keyword provided
+    if auto_keyword and auto_keyword.strip():
+        existing = (
+            db.query(RuleModel)
+            .filter(RuleModel.keyword == auto_keyword.strip())
+            .first()
+        )
+        if not existing:
+            rule = RuleModel(keyword=auto_keyword.strip(), category=category)
+            db.add(rule)
+            db.commit()
+            return {"id": move.id, "category": move.category, "rule_created": True}
+    return {"id": move.id, "category": move.category, "rule_created": False}
 
 
 @router.post("/reclassify")
@@ -96,13 +148,12 @@ def reclassify_all(db: Session = Depends(get_db)):
     """Re-aplica reglas a TODOS los movimientos sin clasificar."""
     uncategorized = (
         db.query(MovementModel)
-        .filter(MovementModel.category.in_(["No clasificado", "Sin clasificado"]))
+        .filter(MovementModel.category.in_(["No clasificado", "Sin clasificar"]))
         .all()
     )
     moved = 0
     for m in uncategorized:
-        # Check rules
-        from services.categorizer import _check_rules, _normalize
+        from services.categorizer import _check_rules
         cat = _check_rules(db, m.description, m.hash)
         if cat and cat != m.category:
             m.category = cat

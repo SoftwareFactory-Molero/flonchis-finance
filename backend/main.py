@@ -11,6 +11,29 @@ from services.watcher import start_watcher
 async def lifespan(app: FastAPI):
     """Create tables and start watchdog on startup."""
     Base.metadata.create_all(bind=engine)
+
+    # Seed default categories
+    from database import SessionLocal
+    db = SessionLocal()
+    default_categories = [
+        "Salario/Nómina", "Freelance", "Intereses", "Dividendos",
+        "Supermercado", "Restauración", "Delivery", "Cafeterías",
+        "Gasolina/Combustible", "Transporte público", "Parking", "Peajes",
+        "Alquiler/Hipoteca", "Electricidad", "Agua", "Internet",
+        "Farmacia", "Gimnasio", "Cine/Teatro", "Streaming",
+        "Ropa/Zapatos", "Electrónica", "Educación/Cursos",
+        "Transferencias (entrada)", "Transferencias (salida)",
+    ]
+    try:
+        from models.base import CategoryModel
+        for name in default_categories:
+            existing = db.query(CategoryModel).filter(CategoryModel.name == name).first()
+            if not existing:
+                db.add(CategoryModel(name=name))
+        db.commit()
+    finally:
+        db.close()
+
     import threading
     t = threading.Thread(target=start_watcher, daemon=True)
     t.start()

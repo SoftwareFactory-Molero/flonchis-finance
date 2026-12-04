@@ -30,6 +30,14 @@ export const dashboard = {
 export const categories = {
   list: () => fetchAPI("/categories"),
   rules: () => fetchAPI("/categories/rules"),
+  createCategory: (name: string) =>
+    fetchAPI("/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `name=${encodeURIComponent(name)}`,
+    }),
+  deleteCategory: (id: number) =>
+    fetchAPI(`/categories/categories/${id}`, { method: "DELETE" }),
   createRule: (keyword: string, category: string) =>
     fetchAPI("/categories/rules", {
       method: "POST",
@@ -38,13 +46,13 @@ export const categories = {
     }),
   deleteRule: (id: number) =>
     fetchAPI(`/categories/rules/${id}`, { method: "DELETE" }),
-  uncategorized: (limit = 50) =>
+  uncategorized: (limit = 100) =>
     fetchAPI(`/categories/uncategorized?limit=${limit}`),
-  categorize: (id: number, category: string) =>
+  categorize: (id: number, category: string, autoKeyword?: string) =>
     fetchAPI(`/categories/movements/${id}/categorize`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: `category=${encodeURIComponent(category)}`,
+      body: `category=${encodeURIComponent(category)}${autoKeyword ? `&auto_keyword=${encodeURIComponent(autoKeyword)}` : ''}`,
     }),
   reclassifyAll: () =>
     fetchAPI("/categories/reclassify", { method: "POST" }),

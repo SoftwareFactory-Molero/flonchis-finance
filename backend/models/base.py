@@ -30,3 +30,10 @@ class RuleModel(Base):
     keyword: Mapped[str] = mapped_column(String, nullable=False)
     category: Mapped[str] = mapped_column(String, nullable=False)
     created_at: Mapped[str | None] = mapped_column(DateTime, server_default=func.now())
+
+class CategoryModel(Base):
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    created_at: Mapped[str | None] = mapped_column(DateTime, server_default=func.now())
