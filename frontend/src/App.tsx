@@ -4,7 +4,7 @@ import {
   TrendingUp, TrendingDown, DollarSign, Calendar, Search, FileText,
   BarChart3, PieChart as PieChartIcon, Loader2,
   Wallet, LayoutDashboard, ArrowUpRight, ArrowDownRight,
-  Filter, RefreshCw
+  Filter, RefreshCw, Tags
 } from 'lucide-react';
 import { dashboard, movements } from './api/client';
 import { DashboardSummary, CategoryStat, Movement } from './types';
@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { Button } from './components/ui/button';
 import UploadCSV from './components/UploadCSV';
+import CategoriesPage from './components/CategoriesPage';
 
 const COLORS = ['#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6'];
 
@@ -45,6 +46,18 @@ function SummaryCard({ title, value, icon: Icon, trend, color }: {
 }
 
 function App() {
+  // Simple hash-based routing
+  const [currentPage, setCurrentPage] = useState<'dashboard' | 'categories'>('dashboard');
+
+  useEffect(() => {
+    if (window.location.hash === '#categories') setCurrentPage('categories');
+  }, []);
+
+  const switchPage = (p: 'dashboard' | 'categories') => {
+    setCurrentPage(p);
+    window.location.hash = p === 'dashboard' ? '' : 'categories';
+  };
+
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [byCategory, setByCategory] = useState<CategoryStat[]>([]);
   const [movementsList, setMovementsList] = useState<Movement[]>([]);
@@ -108,6 +121,30 @@ function App() {
               </div>
             </div>
             <div className="flex items-center gap-3">
+              <nav className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+                <button
+                  onClick={() => switchPage('dashboard')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                    currentPage === 'dashboard'
+                      ? 'bg-white text-gray-900 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <LayoutDashboard className="w-4 h-4" />
+                  <span className="hidden sm:inline">Dashboard</span>
+                </button>
+                <button
+                  onClick={() => switchPage('categories')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                    currentPage === 'categories'
+                      ? 'bg-white text-gray-900 shadow-sm'
+                      : 'text-gray-500 hover:text-gray-700'
+                  }`}
+                >
+                  <Tags className="w-4 h-4" />
+                  <span className="hidden sm:inline">Categorías</span>
+                </button>
+              </nav>
               <span className="text-xs text-gray-500">
                 Actualizado: {lastUpdate.toLocaleTimeString('es-ES')}
               </span>
@@ -120,6 +157,10 @@ function App() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {currentPage === 'categories' ? (
+          <CategoriesPage />
+        ) : (
+          <>
         {/* Summary Cards */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -344,6 +385,8 @@ function App() {
             </Button>
           </div>
         </motion.div>
+          </>
+        )}
       </main>
 
       {/* Footer */}

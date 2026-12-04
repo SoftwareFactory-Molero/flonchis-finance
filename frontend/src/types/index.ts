@@ -18,3 +18,9 @@ export interface CategoryStat {
   count: number;
   total: number;
 }
+
+export interface CategoryRule {
+  id: number;
+  keyword: string;
+  category: string;
+}
