@@ -29,12 +29,13 @@ export const dashboard = {
 
 export const categories = {
   list: () => fetchAPI("/categories"),
+  palette: () => fetchAPI("/categories/palette"),
   rules: () => fetchAPI("/categories/rules"),
-  createCategory: (name: string) =>
+  createCategory: (name: string, color: string = "#6366f1") =>
     fetchAPI("/categories", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: `name=${encodeURIComponent(name)}`,
+      body: `name=${encodeURIComponent(name)}&color=${encodeURIComponent(color)}`,
     }),
   deleteCategory: (id: number) =>
     fetchAPI(`/categories/categories/${id}`, { method: "DELETE" }),

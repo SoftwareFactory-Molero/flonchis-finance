@@ -14,7 +14,35 @@ async def lifespan(app: FastAPI):
 
     # Seed default categories
     from database import SessionLocal
+    from sqlalchemy import text
     db = SessionLocal()
+    try:
+        # Ensure color column exists
+        result = db.execute(text("PRAGMA table_info(categories)"))
+        columns = [row[1] for row in result.fetchall()]
+        if 'color' not in columns:
+            db.execute(text('ALTER TABLE categories ADD COLUMN color VARCHAR(7) DEFAULT "#6366f1"'))
+            db.commit()
+            print("Added missing 'color' column to categories table")
+    finally:
+        db.close()
+
+    from database import SessionLocal
+    db = SessionLocal()
+    category_colors: dict[str, str] = {
+        "Salario/Nómina": "#22c55e", "Freelance": "#10b981", "Intereses": "#34d399",
+        "Dividendos": "#6ee7b7", "Supermercado": "#f59e0b", "Restauración": "#f97316",
+        "Delivery": "#fb923c", "Cafeterías": "#d97706",
+        "Gasolina/Combustible": "#ef4444", "Transporte público": "#f87171",
+        "Parking": "#fca5a5", "Peajes": "#fecaca",
+        "Alquiler/Hipoteca": "#8b5cf6", "Electricidad": "#a78bfa",
+        "Agua": "#60a5fa", "Internet": "#3b82f6",
+        "Farmacia": "#2dd4bf", "Gimnasio": "#14b8a6",
+        "Cine/Teatro": "#e879f9", "Streaming": "#d946ef",
+        "Ropa/Zapatos": "#ec4899", "Electrónica": "#8b5cf6",
+        "Educación/Cursos": "#06b6d4",
+        "Transferencias (entrada)": "#22c55e", "Transferencias (salida)": "#ef4444",
+    }
     default_categories = [
         "Salario/Nómina", "Freelance", "Intereses", "Dividendos",
         "Supermercado", "Restauración", "Delivery", "Cafeterías",
@@ -29,7 +57,9 @@ async def lifespan(app: FastAPI):
         for name in default_categories:
             existing = db.query(CategoryModel).filter(CategoryModel.name == name).first()
             if not existing:
-                db.add(CategoryModel(name=name))
+                db.add(CategoryModel(name=name, color=category_colors.get(name, "#6366f1")))
+            else:
+                existing.color = category_colors.get(name, "#6366f1")
         db.commit()
     finally:
         db.close()

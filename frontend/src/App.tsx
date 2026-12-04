@@ -4,9 +4,9 @@ import {
   TrendingUp, TrendingDown, DollarSign, Calendar, Search, FileText,
   BarChart3, PieChart as PieChartIcon, Loader2,
   Wallet, LayoutDashboard, ArrowUpRight, ArrowDownRight,
-  Filter, RefreshCw, Tags
+  Filter, RefreshCw, Tags, ChevronDown
 } from 'lucide-react';
-import { dashboard, movements } from './api/client';
+import { dashboard, movements, categories } from './api/client';
 import { DashboardSummary, CategoryStat, Movement } from './types';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, PieChart, Pie, Cell,
@@ -16,7 +16,7 @@ import { Button } from './components/ui/button';
 import UploadCSV from './components/UploadCSV';
 import CategoriesPage from './components/CategoriesPage';
 
-const COLORS = ['#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6'];
+type DateRange = 'all' | '7d' | '30d' | '90d' | 'custom';
 
 function SummaryCard({ title, value, icon: Icon, trend, color }: {
   title: string; value: string; icon: any; trend?: string; color: string;
@@ -45,27 +45,57 @@ function SummaryCard({ title, value, icon: Icon, trend, color }: {
   );
 }
 
-function App() {
-  // Simple hash-based routing
-  const [currentPage, setCurrentPage] = useState<'dashboard' | 'categories'>('dashboard');
+function formatDate(d: Date) {
+  return d.toISOString().split('T')[0];
+}
 
+function getDateRange(range: DateRange): { start?: string; end?: string } {
+  const now = new Date();
+  const end = formatDate(now);
+  let start = '2000-01-01'; // all time default
+  if (range === '7d') {
+    const d = new Date(now); d.setDate(d.getDate() - 7);
+    start = formatDate(d);
+  } else if (range === '30d') {
+    const d = new Date(now); d.setDate(d.getDate() - 30);
+    start = formatDate(d);
+  } else if (range === '90d') {
+    const d = new Date(now); d.setDate(d.getDate() - 90);
+    start = formatDate(d);
+  }
+  return { start: start !== '2000-01-01' ? start : undefined, end };
+}
+
+function App() {
+  // Routing
+  const [currentPage, setCurrentPage] = useState<'dashboard' | 'categories'>('dashboard');
   useEffect(() => {
     if (window.location.hash === '#categories') setCurrentPage('categories');
   }, []);
-
   const switchPage = (p: 'dashboard' | 'categories') => {
     setCurrentPage(p);
     window.location.hash = p === 'dashboard' ? '' : 'categories';
   };
 
+  // Dashboard state
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [byCategory, setByCategory] = useState<CategoryStat[]>([]);
   const [movementsList, setMovementsList] = useState<Movement[]>([]);
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [page, setPage] = useState(1);
+  const [dateRange, setDateRange] = useState<DateRange>('30d');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+  const [showDateDropdown, setShowDateDropdown] = useState(false);
+  const [palette, setPalette] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [lastUpdate, setLastUpdate] = useState(new Date());
+
+  // Load palette
+  useEffect(() => {
+    categories.palette().then(p => setPalette(p)).catch(() => {});
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -74,9 +104,18 @@ function App() {
       if (search) params.search = search;
       if (filterCategory) params.category = filterCategory;
 
+      if (dateRange === 'custom') {
+        if (customStart) params.start_date = customStart;
+        if (customEnd) params.end_date = customEnd;
+      } else {
+        const { start, end } = getDateRange(dateRange);
+        if (start) params.start_date = start;
+        if (end) params.end_date = end;
+      }
+
       const [summaryData, categoryData, movementsData] = await Promise.all([
-        dashboard.summary({}),
-        dashboard.byCategory({}),
+        dashboard.summary(params),
+        dashboard.byCategory(params),
         movements.list(params),
       ]);
       setSummary(summaryData);
@@ -88,11 +127,19 @@ function App() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, filterCategory]);
+  }, [page, search, filterCategory, dateRange, customStart, customEnd]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const filteredCategories = [...new Set(byCategory.map(c => c.category))].filter(Boolean);
+
+  const presetOptions: { value: DateRange; label: string }[] = [
+    { value: 'all', label: 'Todo' },
+    { value: '7d', label: '7 días' },
+    { value: '30d', label: '30 días' },
+    { value: '90d', label: '90 días' },
+    { value: 'custom', label: 'Personalizado...' },
+  ];
 
   if (loading && !summary) return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
@@ -122,25 +169,13 @@ function App() {
             </div>
             <div className="flex items-center gap-3">
               <nav className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
-                <button
-                  onClick={() => switchPage('dashboard')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                    currentPage === 'dashboard'
-                      ? 'bg-white text-gray-900 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
+                <button onClick={() => switchPage('dashboard')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${currentPage === 'dashboard' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
                   <LayoutDashboard className="w-4 h-4" />
                   <span className="hidden sm:inline">Dashboard</span>
                 </button>
-                <button
-                  onClick={() => switchPage('categories')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                    currentPage === 'categories'
-                      ? 'bg-white text-gray-900 shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
-                  }`}
-                >
+                <button onClick={() => switchPage('categories')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${currentPage === 'categories' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
                   <Tags className="w-4 h-4" />
                   <span className="hidden sm:inline">Categorías</span>
                 </button>
@@ -168,62 +203,61 @@ function App() {
           transition={{ duration: 0.5 }}
           className="grid grid-cols-1 md:grid-cols-3 gap-4"
         >
-          <SummaryCard
-            title="Ingresos"
-            value={`€${summary?.income?.toFixed(2) || '0.00'}`}
-            icon={TrendingUp}
-            color="bg-emerald-500"
-            trend="+12%"
-          />
-          <SummaryCard
-            title="Gastos"
-            value={`€${summary?.expenses?.toFixed(2) || '0.00'}`}
-            icon={TrendingDown}
-            color="bg-red-500"
-            trend="-5%"
-          />
-          <SummaryCard
-            title="Ahorro Neto"
-            value={`€${summary?.savings?.toFixed(2) || '0.00'}`}
-            icon={DollarSign}
-            color={((summary?.savings || 0) >= 0 ? 'bg-blue-500' : 'bg-orange-500') as string}
-            trend={((summary?.savings || 0) >= 0 ? 'Positivo' : 'Negativo')}
-          />
+          <SummaryCard title="Ingresos" value={`€${summary?.income?.toFixed(2) || '0.00'}`} icon={TrendingUp} color="bg-emerald-500" />
+          <SummaryCard title="Gastos" value={`€${summary?.expenses?.toFixed(2) || '0.00'}`} icon={TrendingDown} color="bg-red-500" />
+          <SummaryCard title="Ahorro Neto" value={`€${summary?.savings?.toFixed(2) || '0.00'}`} icon={DollarSign}
+            color={((summary?.savings || 0) >= 0 ? 'bg-blue-500' : 'bg-orange-500') as string} />
         </motion.div>
 
         {/* Upload */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <UploadCSV onUploadComplete={fetchData} />
-        </motion.div>
+        <UploadCSV onUploadComplete={fetchData} />
 
         {/* Filters */}
         <div className="flex flex-wrap gap-3 items-center bg-white rounded-xl p-4 shadow-sm border border-gray-200">
           <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Buscar movimiento..."
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
+            <input type="text" placeholder="Buscar movimiento..."
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              value={search} onChange={e => setSearch(e.target.value)} />
           </div>
           <div className="flex items-center gap-2">
             <Filter className="w-4 h-4 text-gray-400" />
-            <select
-              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-              value={filterCategory}
-              onChange={e => setFilterCategory(e.target.value)}
-            >
+            <select className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 text-sm"
+              value={filterCategory} onChange={e => setFilterCategory(e.target.value)}>
               <option value="">Todas las categorías</option>
-              {filteredCategories.map(cat => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
+              {filteredCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
             </select>
+          </div>
+          <div className="relative">
+            <button onClick={() => setShowDateDropdown(!showDateDropdown)}
+              className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm">
+              <Calendar className="w-4 h-4 text-gray-400" />
+              {presetOptions.find(o => o.value === dateRange)?.label || dateRange}
+              <ChevronDown className="w-3 h-3 text-gray-400" />
+            </button>
+            {showDateDropdown && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setShowDateDropdown(false)} />
+                <div className="absolute right-0 top-full mt-1 bg-white rounded-xl shadow-lg border border-gray-200 z-20 py-2 w-48 min-w-[200px]">
+                  {presetOptions.map(opt => (
+                    <button key={opt.value} onClick={() => { setDateRange(opt.value); setShowDateDropdown(false); }}
+                      className={`w-full text-left px-4 py-2 text-sm hover:bg-gray-50 ${dateRange === opt.value ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-700'}`}>
+                      {opt.label}
+                    </button>
+                  ))}
+                  {dateRange === 'custom' && (
+                    <div className="px-4 py-2 border-t border-gray-100">
+                      <div className="text-xs text-gray-500 mb-1">Desde</div>
+                      <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded mb-1" />
+                      <div className="text-xs text-gray-500 mb-1">Hasta</div>
+                      <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
+                        className="w-full px-2 py-1 text-sm border border-gray-300 rounded" />
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
           <Button variant="outline" size="sm" onClick={fetchData}>
             <RefreshCw className="w-3 h-3 mr-1" /> Actualizar
@@ -237,10 +271,8 @@ function App() {
           transition={{ delay: 0.2 }}
           className="grid grid-cols-1 lg:grid-cols-2 gap-6"
         >
-          <motion.div
-            whileHover={{ y: -2 }}
-            className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200"
-          >
+          <motion.div whileHover={{ y: -2 }}
+            className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
             <div className="flex items-center gap-2 mb-4">
               <BarChart3 className="w-5 h-5 text-indigo-600" />
               <h2 className="text-lg font-semibold text-gray-900">Gastos por Categoría</h2>
@@ -250,43 +282,29 @@ function App() {
                 <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
                 <XAxis dataKey="category" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip
-                  formatter={(value: number) => `€${value.toFixed(2)}`}
-                  contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb' }}
-                />
-                <Bar dataKey="total" fill="url(#colorBar)" name="Total" radius={[4, 4, 0, 0]} />
-                <defs>
-                  <linearGradient id="colorBar" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#6366f1" />
-                    <stop offset="100%" stopColor="#8b5cf6" />
-                  </linearGradient>
-                </defs>
+                <Tooltip formatter={(value: number) => `€${value.toFixed(2)}`}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e5e7eb' }} />
+                <Bar dataKey="total" name="Total" radius={[4, 4, 0, 0]}>
+                  {byCategory.map((entry, i) => (
+                    <Cell key={i} fill={palette[entry.category] || '#6366f1'} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </motion.div>
 
-          <motion.div
-            whileHover={{ y: -2 }}
-            className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200"
-          >
+          <motion.div whileHover={{ y: -2 }}
+            className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200">
             <div className="flex items-center gap-2 mb-4">
               <PieChartIcon className="w-5 h-5 text-purple-600" />
               <h2 className="text-lg font-semibold text-gray-900">Distribución</h2>
             </div>
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
-                <Pie
-                  data={byCategory}
-                  dataKey="total"
-                  nameKey="category"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={100}
-                  innerRadius={60}
-                  label={false}
-                >
+                <Pie data={byCategory} dataKey="total" nameKey="category"
+                  cx="50%" cy="50%" outerRadius={100} innerRadius={60} label={false}>
                   {byCategory.map((_, i) => (
-                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                    <Cell key={i} fill={palette[byCategory[i]?.category || ''] || COLORS[i % COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip formatter={(value: number) => `€${value.toFixed(2)}`} />
@@ -325,13 +343,11 @@ function App() {
               </thead>
               <tbody>
                 {movementsList.map((m, idx) => (
-                  <motion.tr
-                    key={m.id}
+                  <motion.tr key={m.id}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: idx * 0.02 }}
-                    className="border-b border-gray-100 hover:bg-gray-50 transition-colors"
-                  >
+                    className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
                         <Calendar className="w-3 h-3 text-gray-400" />
@@ -340,7 +356,11 @@ function App() {
                     </td>
                     <td className="py-3 px-4 text-gray-900 font-medium">{m.description}</td>
                     <td className="py-3 px-4">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+                        style={{
+                          backgroundColor: (palette[m.category || ''] || '#e0e7ff') + '20',
+                          color: palette[m.category || ''] || '#4338ca',
+                        }}>
                         {m.category || '—'}
                       </span>
                     </td>
@@ -365,36 +385,23 @@ function App() {
             </table>
           </div>
 
-          {/* Pagination */}
           <div className="flex justify-center items-center gap-3 mt-4">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page === 1}
-            >
-              ← Anterior
-            </Button>
+            <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>← Anterior</Button>
             <span className="text-sm text-gray-600 px-4">Página {page}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setPage(p => p + 1)}
-            >
-              Siguiente →
-            </Button>
+            <Button variant="outline" size="sm" onClick={() => setPage(p => p + 1)}>Siguiente →</Button>
           </div>
         </motion.div>
           </>
         )}
       </main>
 
-      {/* Footer */}
       <footer className="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-center text-sm text-gray-500">
         <p>FlonchisFinance · Gestor personal de gastos · 100% local</p>
       </footer>
     </div>
   );
 }
+
+const COLORS = ['#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6'];
 
 export default App;

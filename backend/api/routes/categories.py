@@ -2,18 +2,41 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Form
 from sqlalchemy.orm import Session
-from sqlalchemy import distinct
 from database import get_db
 from models.base import RuleModel, MovementModel, CategoryModel
 
 router = APIRouter(prefix="/api/categories", tags=["categories"])
+
+# Palette determinista para categorías sin color definido
+DEFAULT_PALETTE = [
+    "#6366f1", "#8b5cf6", "#a855f7", "#d946ef", "#ec4899",
+    "#f43f5e", "#f97316", "#eab308", "#22c55e", "#14b8a6",
+    "#06b6d4", "#3b82f6", "#84cc16", "#facc15", "#fb923c",
+]
+
+def _hash_color(name: str) -> str:
+    """Color determinista basado en el nombre de la categoría."""
+    idx = sum(ord(c) for c in name) % len(DEFAULT_PALETTE)
+    return DEFAULT_PALETTE[idx]
+
+
+@router.get("/palette")
+def get_palette(db: Session = Depends(get_db)):
+    """Mapa nombre → color para TODAS las categorías."""
+    cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
+    palette: dict[str, str] = {c.name: c.color for c in cats}
+    # Add uncategorized categories with generated colors
+    for cat in ["No clasificado", "Sin clasificar"]:
+        if cat not in palette:
+            palette[cat] = "#9ca3af"
+    return palette
 
 
 @router.get("")
 def list_categories(db: Session = Depends(get_db)):
     """Lista de categorías configurables."""
     cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
-    return [{"id": c.id, "name": c.name} for c in cats]
+    return [{"id": c.id, "name": c.name, "color": c.color} for c in cats]
 
 
 @router.get("/active")
@@ -26,6 +49,7 @@ def list_active_categories(db: Session = Depends(get_db)):
 @router.post("")
 def create_category(
     name: str = Form(...),
+    color: str = Form("#6366f1"),
     db: Session = Depends(get_db),
 ):
     """Crea una categoría."""
@@ -36,10 +60,28 @@ def create_category(
     ).first()
     if existing:
         raise HTTPException(400, "La categoría ya existe")
-    cat = CategoryModel(name=name.strip())
+    cat = CategoryModel(name=name.strip(), color=color if color else "#6366f1")
     db.add(cat)
     db.commit()
-    return {"id": cat.id, "name": cat.name}
+    return {"id": cat.id, "name": cat.name, "color": cat.color}
+
+
+@router.put("/categories/{cat_id}")
+def update_category(
+    cat_id: int,
+    name: str = Form(""),
+    color: str = Form("#6366f1"),
+    db: Session = Depends(get_db),
+):
+    """Actualiza nombre y color de categoría."""
+    cat = db.query(CategoryModel).get(cat_id)
+    if not cat:
+        raise HTTPException(404, "Categoría no encontrada")
+    if name and name.strip():
+        cat.name = name.strip()
+    cat.color = color if color else "#6366f1"
+    db.commit()
+    return {"id": cat.id, "name": cat.name, "color": cat.color}
 
 
 @router.delete("/categories/{cat_id}")

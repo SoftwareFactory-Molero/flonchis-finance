@@ -13,10 +13,12 @@ type Tab = 'uncategorized' | 'rules' | 'categories';
 
 function CategoriesPage() {
   const [activeTab, setActiveTab] = useState<Tab>('uncategorized');
-  const [categoriesList, setCategoriesList] = useState<{ id: number; name: string }[]>([]);
+  const [categoriesList, setCategoriesList] = useState<{ id: number; name: string; color: string }[]>([]);
   const [rules, setRules] = useState<CategoryRule[]>([]);
   const [uncategorized, setUncategorized] = useState<any[]>([]);
   const [newCategory, setNewCategory] = useState('');
+  const [newCategoryColor, setNewCategoryColor] = useState('#6366f1');
+  const presetColors = ['#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#ef4444', '#10b981'];
   const [newKeyword, setNewKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [autoKeyword, setAutoKeyword] = useState('');
@@ -49,8 +51,9 @@ function CategoriesPage() {
     e.preventDefault();
     if (!newCategory.trim()) return;
     try {
-      await categories.createCategory(newCategory.trim());
+      await categories.createCategory(newCategory.trim(), newCategoryColor);
       setNewCategory('');
+      setNewCategoryColor('#6366f1');
       await fetchData();
       showMsg('success', `Categoría "${newCategory.trim()}" creada`);
     } catch (e: any) {
@@ -412,9 +415,19 @@ function CategoriesPage() {
                 type="text"
                 value={newCategory}
                 onChange={e => setNewCategory(e.target.value)}
-                placeholder="Nueva categoría..."
-                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 text-sm w-48"
+                placeholder="Nombre..."
+                className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 text-sm w-40"
               />
+              <div className="flex gap-1 items-center">
+                {presetColors.map(c => (
+                  <button
+                    key={c}
+                    onClick={() => setNewCategoryColor(c)}
+                    className={`w-6 h-6 rounded-full border-2 transition-all ${newCategoryColor === c ? 'border-gray-900 scale-110' : 'border-gray-200 hover:scale-105'}`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
               <button
                 type="submit"
                 disabled={!newCategory.trim()}
@@ -427,24 +440,30 @@ function CategoriesPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {categoriesList.map((cat) => (
-              <motion.div
-                key={cat.id}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: categoriesList.indexOf(cat) * 0.02 }}
-                className="flex items-center gap-2 bg-purple-50 border border-purple-200 rounded-full px-4 py-2 text-sm"
-              >
-                <span className="font-medium text-purple-800">{cat.name}</span>
-                <button
-                  onClick={() => handleDeleteCategory(cat.id, cat.name)}
-                  className="text-purple-400 hover:text-red-500 transition-colors"
-                  title="Eliminar categoría"
+            {categoriesList.map((cat) => {
+              const bgLight = cat.color + '20';
+              const textDark = cat.color;
+              return (
+                <motion.div
+                  key={cat.id}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: categoriesList.indexOf(cat) * 0.02 }}
+                  className="flex items-center gap-2 rounded-full px-4 py-2 text-sm border"
+                  style={{ backgroundColor: bgLight, borderColor: cat.color + '40' }}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </motion.div>
-            ))}
+                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: cat.color }} />
+                  <span className="font-medium" style={{ color: textDark }}>{cat.name}</span>
+                  <button
+                    onClick={() => handleDeleteCategory(cat.id, cat.name)}
+                    className="hover:opacity-70 transition-opacity ml-1"
+                    title="Eliminar categoría"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" style={{ color: textDark + '80' }} />
+                  </button>
+                </motion.div>
+              );
+            })}
             {categoriesList.length === 0 && (
               <p className="text-gray-500">No hay categorías</p>
             )}
