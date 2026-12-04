@@ -1,23 +1,12 @@
 """API endpoints para categorías y reglas."""
 
-from fastapi import APIRouter, Depends, HTTPException, Form
+from datetime import datetime, timedelta
+from fastapi import APIRouter, Depends, HTTPException, Form, Query
 from sqlalchemy.orm import Session
 from database import get_db
 from models.base import RuleModel, MovementModel, CategoryModel
 
 router = APIRouter(prefix="/api/categories", tags=["categories"])
-
-# Palette determinista para categorías sin color definido
-DEFAULT_PALETTE = [
-    "#6366f1", "#8b5cf6", "#a855f7", "#d946ef", "#ec4899",
-    "#f43f5e", "#f97316", "#eab308", "#22c55e", "#14b8a6",
-    "#06b6d4", "#3b82f6", "#84cc16", "#facc15", "#fb923c",
-]
-
-def _hash_color(name: str) -> str:
-    """Color determinista basado en el nombre de la categoría."""
-    idx = sum(ord(c) for c in name) % len(DEFAULT_PALETTE)
-    return DEFAULT_PALETTE[idx]
 
 
 @router.get("/palette")
@@ -25,7 +14,6 @@ def get_palette(db: Session = Depends(get_db)):
     """Mapa nombre → color para TODAS las categorías."""
     cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
     palette: dict[str, str] = {c.name: c.color for c in cats}
-    # Add uncategorized categories with generated colors
     for cat in ["No clasificado", "Sin clasificar"]:
         if cat not in palette:
             palette[cat] = "#9ca3af"
@@ -186,22 +174,77 @@ def categorize_movement(
 
 
 @router.post("/reclassify")
-def reclassify_all(db: Session = Depends(get_db)):
-    """Re-aplica reglas a TODOS los movimientos sin clasificar."""
-    uncategorized = (
+def reclassify_all(
+    days_back: int = Query(90, ge=1, le=365),
+    db: Session = Depends(get_db),
+):
+    """
+    Re-aplica reglas a TODOS los movimientos en los últimos N días.
+    Esto incluye movimientos ya categorizados: si una nueva regla coincide,
+    se actualizará la categoría.
+    """
+    cutoff = datetime.now() - timedelta(days=days_back)
+    # Buscar todos los movimientos desde la fecha límite
+    all_movements = (
         db.query(MovementModel)
-        .filter(MovementModel.category.in_(["No clasificado", "Sin clasificar"]))
+        .filter(MovementModel.date >= cutoff.strftime("%Y-%m-%d"))
         .all()
     )
+
+    from services.categorizer import _check_rules
+
     moved = 0
-    for m in uncategorized:
-        from services.categorizer import _check_rules
+    for m in all_movements:
         cat = _check_rules(db, m.description, m.hash)
-        if cat and cat != m.category:
-            m.category = cat
+        new_cat = cat if cat else "Sin clasificar"
+        if new_cat != m.category:
+            m.category = new_cat
             moved += 1
-        elif not cat and m.category != "Sin clasificar":
-            m.category = "Sin clasificar"
-            moved += 1
+
     db.commit()
-    return {"reclassified": moved, "total_uncategorized": len(uncategorized)}
+    return {
+        "reclassified": moved,
+        "days_back": days_back,
+        "total_checked": len(all_movements),
+    }
+
+
+@router.put("/movements/{movement_id}/categorize")
+def recategorize_movement(
+    movement_id: int,
+    category: str = Form(...),
+    auto_keyword: str = Form("", alias="auto_keyword"),
+    db: Session = Depends(get_db),
+):
+    """
+    Recategoriza un movimiento (incluso si ya tenía categoría asignada).
+    Opcionalmente crea una regla a partir de la descripción.
+    """
+    move = db.query(MovementModel).get(movement_id)
+    if not move:
+        raise HTTPException(404, "Movimiento no encontrado")
+
+    old_category = move.category
+    move.category = category
+    db.commit()
+
+    # Auto-create rule from description keyword if provided
+    rule_created = False
+    if auto_keyword and auto_keyword.strip():
+        existing = (
+            db.query(RuleModel)
+            .filter(RuleModel.keyword == auto_keyword.strip())
+            .first()
+        )
+        if not existing:
+            rule = RuleModel(keyword=auto_keyword.strip(), category=category)
+            db.add(rule)
+            db.commit()
+            rule_created = True
+
+    return {
+        "id": move.id,
+        "old_category": old_category,
+        "new_category": move.category,
+        "rule_created": rule_created,
+    }

@@ -55,6 +55,12 @@ export const categories = {
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: `category=${encodeURIComponent(category)}${autoKeyword ? `&auto_keyword=${encodeURIComponent(autoKeyword)}` : ''}`,
     }),
-  reclassifyAll: () =>
-    fetchAPI("/categories/reclassify", { method: "POST" }),
+  reclassifyAll: (daysBack: number = 90) =>
+    fetchAPI(`/categories/reclassify?days_back=${daysBack}`, { method: "POST" }),
+  recategorize: (id: number, category: string, autoKeyword?: string) =>
+    fetchAPI(`/categories/movements/${id}/categorize`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `category=${encodeURIComponent(category)}${autoKeyword ? `&auto_keyword=${encodeURIComponent(autoKeyword)}` : ''}`,
+    }),
 };

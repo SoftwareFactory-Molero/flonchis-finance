@@ -83,6 +83,7 @@ function App() {
   const [movementsList, setMovementsList] = useState<Movement[]>([]);
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
+  const [categoriesList, setCategoriesList] = useState<{ id: number; name: string; color: string }[]>([]);
   const [page, setPage] = useState(1);
   const [dateRange, setDateRange] = useState<DateRange>('30d');
   const [customStart, setCustomStart] = useState('');
@@ -92,9 +93,12 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [lastUpdate, setLastUpdate] = useState(new Date());
 
-  // Load palette
+  // Load palette + categories
   useEffect(() => {
-    categories.palette().then(p => setPalette(p)).catch(() => {});
+    Promise.all([
+      categories.palette().then(p => setPalette(p)).catch(() => {}),
+      categories.list().then(c => setCategoriesList(c)).catch(() => {}),
+    ]);
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -132,6 +136,16 @@ function App() {
   useEffect(() => { fetchData(); }, [fetchData]);
 
   const filteredCategories = [...new Set(byCategory.map(c => c.category))].filter(Boolean);
+
+  // Inline recategorize
+  const handleRecategorize = async (id: number, category: string) => {
+    try {
+      await categories.recategorize(id, category);
+      await fetchData();
+    } catch (e: any) {
+      console.error('Recategorize error:', e);
+    }
+  };
 
   const presetOptions: { value: DateRange; label: string }[] = [
     { value: 'all', label: 'Todo' },
@@ -338,43 +352,63 @@ function App() {
                   <th className="text-left py-3 px-4 font-semibold text-gray-700">Fecha</th>
                   <th className="text-left py-3 px-4 font-semibold text-gray-700">Descripción</th>
                   <th className="text-left py-3 px-4 font-semibold text-gray-700">Categoría</th>
+                  <th className="text-left py-3 px-4 font-semibold text-gray-700 w-[160px]">Cambiar</th>
                   <th className="text-right py-3 px-4 font-semibold text-gray-700">Importe</th>
                 </tr>
               </thead>
               <tbody>
-                {movementsList.map((m, idx) => (
-                  <motion.tr key={m.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: idx * 0.02 }}
-                    className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2">
-                        <Calendar className="w-3 h-3 text-gray-400" />
-                        <span className="text-gray-700">{m.date}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-gray-900 font-medium">{m.description}</td>
-                    <td className="py-3 px-4">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
-                        style={{
-                          backgroundColor: (palette[m.category || ''] || '#e0e7ff') + '20',
-                          color: palette[m.category || ''] || '#4338ca',
-                        }}>
-                        {m.category || '—'}
-                      </span>
-                    </td>
-                    <td className={`py-3 px-4 text-right font-mono font-semibold ${m.amount >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                      <div className="flex items-center justify-end gap-1">
-                        {m.amount >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                        +€{Math.abs(m.amount).toFixed(2)}
-                      </div>
-                    </td>
-                  </motion.tr>
-                ))}
+                {movementsList.map((m, idx) => {
+                  const catColor = palette[m.category || ''] || '#e0e7ff';
+                  const textColor = m.category ? (palette[m.category || ''] || '#4338ca') : '#9ca3af';
+                  return (
+                    <motion.tr key={m.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: idx * 0.02 }}
+                      className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-3 h-3 text-gray-400" />
+                          <span className="text-gray-700">{m.date}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-gray-900 font-medium">{m.description}</td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium"
+                          style={{
+                            backgroundColor: catColor + '20',
+                            color: textColor,
+                          }}>
+                          {m.category && (
+                            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: textColor }} />
+                          )}
+                          {m.category || '—'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        <select
+                          value={m.category || ''}
+                          onChange={e => handleRecategorize(m.id, e.target.value)}
+                          className="px-2 py-1 border border-gray-300 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 bg-white"
+                        >
+                          <option value="">Sin categoría</option>
+                          {categoriesList.map(cat => (
+                            <option key={cat.id} value={cat.name}>{cat.name}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className={`py-3 px-4 text-right font-mono font-semibold ${m.amount >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                        <div className="flex items-center justify-end gap-1">
+                          {m.amount >= 0 ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                          +€{Math.abs(m.amount).toFixed(2)}
+                        </div>
+                      </td>
+                    </motion.tr>
+                  );
+                })}
                 {movementsList.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="py-12 text-center text-gray-500">
+                    <td colSpan={5} className="py-12 text-center text-gray-500">
                       <FileText className="w-12 h-12 mx-auto mb-3 text-gray-300" />
                       <p className="text-lg font-medium">No hay movimientos</p>
                       <p className="text-sm">Sube un CSV bancario para empezar</p>

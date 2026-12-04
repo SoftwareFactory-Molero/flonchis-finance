@@ -24,6 +24,7 @@ function CategoriesPage() {
   const [autoKeyword, setAutoKeyword] = useState('');
   const [searchUncat, setSearchUncat] = useState('');
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [reclassifyDays, setReclassifyDays] = useState(90);
 
   const fetchData = useCallback(async () => {
     try {
@@ -111,8 +112,8 @@ function CategoriesPage() {
 
   const handleReclassify = async () => {
     try {
-      const result = await categories.reclassifyAll();
-      showMsg('success', `${result.reclassified} recategorizado(s)`);
+      const result = await categories.reclassifyAll(reclassifyDays);
+      showMsg('success', `${result.reclassified} recategorizado(s) en los últimos ${result.days_back} días`);
       await fetchData();
     } catch (e: any) {
       showMsg('error', e.message || 'Error recategorizando');
@@ -154,13 +155,29 @@ function CategoriesPage() {
             Categorías, reglas y movimientos sin clasificar
           </p>
         </div>
-        <button
-          onClick={handleReclassify}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium shadow-sm"
-        >
-          <Sparkles className="w-4 h-4" />
-          Recategorizar todo
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 bg-gray-100 rounded-lg px-3 py-1.5">
+            <span className="text-xs text-gray-500 font-medium">Rango:</span>
+            <select
+              value={reclassifyDays}
+              onChange={e => setReclassifyDays(Number(e.target.value))}
+              className="bg-transparent text-xs font-medium text-gray-700 focus:outline-none cursor-pointer"
+            >
+              <option value={7}>7 días</option>
+              <option value={30}>30 días</option>
+              <option value={90}>90 días</option>
+              <option value={180}>180 días</option>
+              <option value={365}>1 año</option>
+            </select>
+          </div>
+          <button
+            onClick={handleReclassify}
+            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            Recategorizar todo
+          </button>
+        </div>
       </div>
 
       {/* Messages */}
