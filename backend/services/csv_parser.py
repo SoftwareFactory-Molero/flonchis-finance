@@ -95,6 +95,18 @@ def _parse_amount_str(amount_str: str) -> float | None:
         return None
 
 
+def _looks_like_date(line: str, delimiter: str) -> bool:
+    """Comprueba si una línea empieza con fecha (no es cabecera)."""
+    first_field = line.split(delimiter)[0].strip() if delimiter in line else line.strip()
+    for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d/%m/%y', '%m/%d/%Y', '%d-%m-%Y'):
+        try:
+            datetime.strptime(first_field, fmt)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
 def _parse_csv_content(content: str) -> list:
     """Parsea contenido CSV y devuelve lista de Movement objects."""
     movements = []
@@ -102,89 +114,129 @@ def _parse_csv_content(content: str) -> list:
     if not content.strip():
         return []
     
+    lines = content.strip().split('\n')
+    first_line = lines[0]
+    
     # Detect delimiter from first line
-    first_line = content.strip().split('\n')[0]
     delimiter = _detect_delimiter(first_line)
     
-    reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
+    # Detect if first line is a header or data
+    has_header = not _looks_like_date(first_line, delimiter)
     
-    # Normalize column names (lowercase, strip)
-    if reader.fieldnames:
-        reader.fieldnames = [fn.strip().lower() for fn in reader.fieldnames]
-    
-    for row in reader:
-        try:
-            # Normalize keys (strip whitespace)
-            row = {k.strip().lower(): (v.strip() if v else '') for k, v in row.items() if k is not None}
-            
-            # Extract date - try common column names
-            date_str = row.get('fecha', row.get('fecha operacion', row.get('date', '')))
-            if not date_str:
+    if has_header:
+        # Standard DictReader with headers
+        reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
+        
+        # Normalize column names (lowercase, strip)
+        if reader.fieldnames:
+            reader.fieldnames = [fn.strip().lower() for fn in reader.fieldnames]
+        
+        for row in reader:
+            movements.append(_parse_row(row, delimiter))
+    else:
+        # No header: parse positional columns
+        # Expected order: fecha, fecha valor, movimiento, mas datos, importe, saldo
+        reader = csv.reader(io.StringIO(content), delimiter=delimiter)
+        for row in reader:
+            if len(row) < 3:  # Need at least date, description, amount
                 continue
+            # Build a dict from positional columns
+            d = {}
+            if len(row) > 0: d['fecha'] = row[0]
+            if len(row) > 1: d['fecha valor'] = row[1]
+            if len(row) > 2: d['movimiento'] = row[2]
+            if len(row) > 3: d['mas datos'] = row[3]
+            if len(row) > 4: d['importe'] = row[4]
+            if len(row) > 5: d['saldo'] = row[5]
+            # Handle extra columns (like reference numbers in column 4)
+            # Some banks put reference in column 4 and extra in column 5
+            if len(row) > 5 and not row[5].replace('.','').replace(',','').replace('-','').replace('€','').replace(' ','').isdigit():
+                # If balance column doesn't look like a number, shift
+                d['mas datos'] = row[4]
+                d['importe'] = row[5]
+                if len(row) > 6:
+                    d['saldo'] = row[6]
+            elif len(row) > 5:
+                d['saldo'] = row[5]
             
-            # Parse date - try multiple formats
-            date_normalized = None
-            for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d/%m/%y', '%m/%d/%Y'):
+            movements.append(_parse_row(d, delimiter))
+    
+    return [m for m in movements if m is not None]
+
+
+def _parse_row(row: dict, delimiter: str) -> Movement | None:
+    """Parsea un diccionario de fila en un Movement."""
+    try:
+        # Normalize keys (strip whitespace)
+        row = {k.strip().lower(): (v.strip() if v else '') for k, v in row.items() if k is not None}
+        
+        # Extract date - try common column names
+        date_str = row.get('fecha', row.get('fecha operacion', row.get('date', '')))
+        if not date_str:
+            return None
+        
+        # Parse date - try multiple formats
+        date_normalized = None
+        for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d/%m/%y', '%m/%d/%Y'):
+            try:
+                date_val = datetime.strptime(date_str, fmt)
+                date_normalized = date_val.strftime('%Y-%m-%d')
+                break
+            except ValueError:
+                continue
+        
+        if not date_normalized:
+            return None
+
+        # Extract value date
+        value_date_str = row.get('fecha valor', row.get('date value', ''))
+        value_date = None
+        if value_date_str:
+            for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d/%m/%y'):
                 try:
-                    date_val = datetime.strptime(date_str, fmt)
-                    date_normalized = date_val.strftime('%Y-%m-%d')
+                    value_date = datetime.strptime(value_date_str, fmt).strftime('%Y-%m-%d')
                     break
                 except ValueError:
                     continue
-            
-            if not date_normalized:
-                continue
 
-            # Extract value date
-            value_date_str = row.get('fecha valor', row.get('date value', ''))
-            value_date = None
-            if value_date_str:
-                for fmt in ('%d/%m/%Y', '%Y-%m-%d', '%d/%m/%y'):
-                    try:
-                        value_date = datetime.strptime(value_date_str, fmt).strftime('%Y-%m-%d')
-                        break
-                    except ValueError:
-                        continue
+        # Extract amount
+        amount_str = row.get('importe', row.get('amount', row.get('import', row.get('importe/nombre', ''))))
+        
+        # If no amount found, try to find a numeric column
+        if not amount_str:
+            for col in ['debit', 'cargo', 'debe', 'd', 'debito']:
+                if row.get(col, ''):
+                    amount_str = row[col]
+                    break
+        
+        amount = _parse_amount_str(amount_str)
+        if amount is None:
+            return None
 
-            # Extract amount
-            amount_str = row.get('importe', row.get('amount', row.get('import', row.get('importe/nombre', ''))))
-            
-            # If no amount found, try to find a numeric column
-            if not amount_str:
-                for col in ['debit', 'cargo', 'debe', 'd', 'debito']:
-                    if row.get(col, ''):
-                        amount_str = row[col]
-                        break
-            
-            amount = _parse_amount_str(amount_str)
-            if amount is None:
-                continue
+        # Extract balance
+        balance_str = row.get('saldo', row.get('balance', ''))
+        balance = _parse_amount_str(balance_str)
 
-            # Extract balance
-            balance_str = row.get('saldo', row.get('balance', ''))
-            balance = _parse_amount_str(balance_str)
+        # Extract description
+        description = row.get('movimiento', row.get('descripcion', row.get('description', row.get('concepto', row.get('detalle', '')))))
+        if not description:
+            description = 'Sin descripción'
 
-            # Extract description
-            description = row.get('movimiento', row.get('descripcion', row.get('description', row.get('concepto', row.get('detalle', '')))))
-            if not description:
-                description = 'Sin descripción'
+        # Extract extra info
+        extra = row.get('mas datos', row.get('extra', row.get('referencia', row.get('notas', ''))))
 
-            # Extract extra info
-            extra = row.get('mas datos', row.get('extra', row.get('referencia', row.get('notas', ''))))
-
-            movement = Movement(
-                date=date_normalized,
-                value_date=value_date,
-                description=description,
-                extra=extra,
-                amount=amount,
-                balance=balance,
-            )
-            movement.hash = _compute_hash(movement.date, movement.description, movement.amount)
-            movements.append(movement)
-        except (ValueError, KeyError, TypeError):
-            continue
-    return movements
+        movement = Movement(
+            date=date_normalized,
+            value_date=value_date,
+            description=description,
+            extra=extra,
+            amount=amount,
+            balance=balance,
+        )
+        movement.hash = _compute_hash(movement.date, movement.description, movement.amount)
+        return movement
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def _compute_hash(date: str, description: str, amount: float) -> str:
