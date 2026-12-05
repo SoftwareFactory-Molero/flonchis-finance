@@ -180,11 +180,12 @@ def reclassify_all(
 ):
     """
     Re-aplica reglas a TODOS los movimientos en los últimos N días.
-    Esto incluye movimientos ya categorizados: si una nueva regla coincide,
-    se actualizará la categoría.
+    - Si un movimiento NO tiene categoría → si hay regla, se asigna.
+      Si no hay regla → se deja como "Sin clasificar".
+    - Si un movimiento YA TIENE categoría → solo se cambia si hay una
+      nueva regla que coincida. NUNCA se quita una categoría manual.
     """
     cutoff = datetime.now() - timedelta(days=days_back)
-    # Buscar todos los movimientos desde la fecha límite
     all_movements = (
         db.query(MovementModel)
         .filter(MovementModel.date >= cutoff.strftime("%Y-%m-%d"))
@@ -196,10 +197,12 @@ def reclassify_all(
     moved = 0
     for m in all_movements:
         cat = _check_rules(db, m.description, m.hash)
-        new_cat = cat if cat else "Sin clasificar"
-        if new_cat != m.category:
-            m.category = new_cat
-            moved += 1
+        if cat:
+            # Hay regla → se asigna (incluso si ya tenía otra categoría)
+            if cat != m.category:
+                m.category = cat
+                moved += 1
+        # Si no hay regla: NO se toca nada. Se respeta la categoría manual.
 
     db.commit()
     return {

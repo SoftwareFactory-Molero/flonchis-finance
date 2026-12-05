@@ -22,6 +22,7 @@ function CategoriesPage() {
   const [newKeyword, setNewKeyword] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [autoKeyword, setAutoKeyword] = useState('');
+  const [autoKeywordsPerMove, setAutoKeywordsPerMove] = useState<Record<number, string>>({});
   const [searchUncat, setSearchUncat] = useState('');
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [reclassifyDays, setReclassifyDays] = useState(90);
@@ -97,14 +98,16 @@ function CategoriesPage() {
     }
   };
 
-  const handleCategorize = async (id: number, category: string) => {
+  const handleCategorize = async (id: number, category: string, moveKeyword?: string) => {
     try {
-      const result = await categories.categorize(id, category, autoKeyword.trim());
+      const kw = moveKeyword || autoKeyword;
+      const result = await categories.categorize(id, category, kw.trim() || undefined);
       await fetchData();
       let msgText = `Movimiento categorizado: ${category}`;
       if (result.rule_created) msgText += ' ✓ Regla creada';
       showMsg('success', msgText);
-      setAutoKeyword('');
+      setAutoKeywordsPerMove(prev => { const n = { ...prev }; delete n[id]; return n; });
+      if (!moveKeyword) setAutoKeyword('');
     } catch (e: any) {
       showMsg('error', e.message || 'Error categorizando');
     }
@@ -287,8 +290,8 @@ function CategoriesPage() {
                         <input
                           type="text"
                           placeholder={suggested}
-                          value={autoKeyword}
-                          onChange={e => setAutoKeyword(e.target.value)}
+                          value={autoKeywordsPerMove[m.id] || ''}
+                          onChange={e => setAutoKeywordsPerMove(prev => ({ ...prev, [m.id]: e.target.value }))}
                           className="px-2 py-1.5 border border-gray-300 rounded-lg text-xs w-32 focus:ring-2 focus:ring-indigo-500 font-mono"
                         />
                       </td>
