@@ -124,15 +124,45 @@ def _parse_csv_content(content: str) -> list:
     has_header = not _looks_like_date(first_line, delimiter)
     
     if has_header:
-        # Standard DictReader with headers
-        reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
-        
-        # Normalize column names (lowercase, strip)
-        if reader.fieldnames:
-            reader.fieldnames = [fn.strip().lower() for fn in reader.fieldnames]
-        
+        # Leemos con csv.reader para poder tolerar columnas extra delante de
+        # Importe/Saldo (algunos bancos añaden una referencia). Si la fila
+        # tiene más campos que la cabecera y los dos últimos son importes,
+        # los tratamos como Importe/Saldo y lo que vaya en medio a "Mas datos".
+        reader = csv.reader(io.StringIO(content), delimiter=delimiter)
+        try:
+            header = next(reader)
+        except StopIteration:
+            return []
+        header = [h.strip().lower().lstrip("\ufeff") for h in header]
+        if not header:
+            return []
+
         for row in reader:
-            movements.append(_parse_row(row, delimiter))
+            if not row or all(not cell.strip() for cell in row):
+                continue
+            row = [cell.strip() for cell in row]
+            while row and row[-1] == "":
+                row.pop()
+
+            if len(row) > len(header) and len(header) >= 2 \
+                    and _parse_amount_str(row[-2]) is not None \
+                    and _parse_amount_str(row[-1]) is not None:
+                mapped = {header[i]: row[i] for i in range(len(header) - 2)}
+                extra = "; ".join(row[len(header) - 2:-2]).strip()
+                if "mas datos" in mapped:
+                    base = mapped.get("mas datos", "")
+                    mapped["mas datos"] = f"{base};{extra}".strip("; ")
+                mapped["importe"] = row[-2]
+                mapped["saldo"] = row[-1]
+            else:
+                mapped = {
+                    header[i]: (row[i] if i < len(row) else "")
+                    for i in range(len(header))
+                }
+
+            movement = _parse_row(mapped, delimiter)
+            if movement is not None:
+                movements.append(movement)
     else:
         # No header: parse positional columns
         # Expected order: fecha, fecha valor, movimiento, mas datos, importe, saldo

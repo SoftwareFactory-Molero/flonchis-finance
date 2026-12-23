@@ -4,9 +4,11 @@ import { useState, useRef } from 'react';
 
 interface UploadCSVProps {
   onUploadComplete: () => void;
+  accountId: number | null;
+  accountName?: string;
 }
 
-export default function UploadCSV({ onUploadComplete }: UploadCSVProps) {
+export default function UploadCSV({ onUploadComplete, accountId, accountName }: UploadCSVProps) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ inserted: number; skipped: number } | null>(null);
@@ -27,6 +29,10 @@ export default function UploadCSV({ onUploadComplete }: UploadCSVProps) {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (accountId === null) {
+      setError('Primero selecciona una cuenta concreta para importar el CSV.');
+      return;
+    }
 
     setUploading(true);
     setError(null);
@@ -35,9 +41,11 @@ export default function UploadCSV({ onUploadComplete }: UploadCSVProps) {
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('account_id', String(accountId));
       const res = await fetch('/api/ingest', {
         method: 'POST',
         body: formData,
+        credentials: 'include',
       });
       if (!res.ok) {
         const data = await res.json();
@@ -68,10 +76,10 @@ export default function UploadCSV({ onUploadComplete }: UploadCSVProps) {
         </button>
         <button
           onClick={() => fileRef.current?.click()}
-          disabled={uploading}
-          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm disabled:opacity-50"
+          disabled={uploading || accountId === null}
+          className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          📂 {uploading ? 'Subiendo...' : 'Seleccionar CSV'}
+          📂 {uploading ? 'Subiendo...' : accountId === null ? 'Selecciona cuenta' : 'Seleccionar CSV'}
         </button>
         <input
           ref={fileRef}
@@ -91,6 +99,7 @@ export default function UploadCSV({ onUploadComplete }: UploadCSVProps) {
       {result && (
         <div className="mt-3 px-4 py-3 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm">
           ✅ {result.inserted} movimiento(s) importado(s), {result.skipped} duplicado(s) omitido(s)
+          {accountName ? ` en ${accountName}` : ''}
         </div>
       )}
     </div>

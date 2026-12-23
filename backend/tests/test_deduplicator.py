@@ -49,7 +49,7 @@ def test_insert_movement_returns_true_when_new(mock_db):
     result = insert_movement(
         mock_db, "new-hash", "2026-11-01", "NOMINA", -1500.00,
         category="Salario/Nómina", value_date="2026-11-01",
-        extra="", balance=1200.50
+        extra="", balance=1200.50, account_id=1
     )
     assert result is True
     mock_db.add.assert_called_once()
@@ -59,7 +59,8 @@ def test_insert_movement_returns_true_when_new(mock_db):
 def test_insert_movement_returns_false_when_duplicate(mock_db_with_existing):
     """RF: No inserta y devuelve False si es duplicado."""
     result = insert_movement(
-        mock_db_with_existing, "existing-hash", "2026-11-01", "NOMINA", -1500.00
+        mock_db_with_existing, "existing-hash", "2026-11-01", "NOMINA", -1500.00,
+        account_id=1
     )
     assert result is False
     mock_db_with_existing.add.assert_not_called()
@@ -71,7 +72,7 @@ def test_insert_movement_stores_all_fields(mock_db):
     insert_movement(
         mock_db, "my-hash", "2026-12-01", "TEST MOV", -100.00,
         category="Supermercado", value_date="2026-12-01",
-        extra="extra data", balance=500.00
+        extra="extra data", balance=500.00, account_id=1
     )
     call = mock_db.add.call_args
     movement = call[0][0]

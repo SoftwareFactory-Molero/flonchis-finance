@@ -1,12 +1,16 @@
 """Endpoint de ingest CSV."""
 
 from pathlib import Path
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
+from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Form
 from sqlalchemy.orm import Session
+
 from database import get_db
 from api.schemas import IngestResult
+from api.security import get_current_user
+from models.base import UserModel
 from services.csv_parser import parse_csv_string
 from services.categorizer import ingest_csv
+from services.access import ensure_account_access
 
 router = APIRouter(prefix="/api/ingest", tags=["ingest"])
 
@@ -25,8 +29,15 @@ def download_template():
 
 
 @router.post("", response_model=IngestResult)
-def upload_csv(file: UploadFile = File(...), db: Session = Depends(get_db)) -> IngestResult:
-    """Ingesta un CSV desde upload multipart/form-data."""
+def upload_csv(
+    file: UploadFile = File(...),
+    account_id: int = Form(...),
+    current_user: UserModel = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> IngestResult:
+    """Ingesta un CSV desde upload multipart/form-data en una cuenta del usuario."""
+    ensure_account_access(db, current_user, account_id)
+
     # Validate file
     if not file.filename or not file.filename.endswith(".csv"):
         raise HTTPException(400, "Solo se permiten archivos .csv")
@@ -51,7 +62,7 @@ def upload_csv(file: UploadFile = File(...), db: Session = Depends(get_db)) -> I
 
     # Ingest
     try:
-        result = ingest_csv(db, movements)
+        result = ingest_csv(db, movements, account_id)
     except Exception as e:
         raise HTTPException(500, f"Error en ingest: {e}")
 

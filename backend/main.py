@@ -1,16 +1,20 @@
 """Entry point — FastAPI app + Watchdog background thread."""
 
+import os
+
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from database import Base, engine
+from services.migrate import run_migrations
 from services.watcher import start_watcher
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Create tables and start watchdog on startup."""
     Base.metadata.create_all(bind=engine)
+    run_migrations()
 
     # Seed default categories
     from database import SessionLocal
@@ -71,28 +75,47 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="FlonchisFinance", lifespan=lifespan)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
+if origins:
+    # La app se sirve en el mismo origen (nginx/Vite proxy), así que por
+    # defecto no se necesita CORS. Solo si se consume desde otro origen.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 # Import routes AFTER app creation to avoid circular imports
 from api.routes.movements import router as movements_router
 from api.routes.dashboard import router as dashboard_router
 from api.routes.categories import router as categories_router
 from api.routes.ingest import router as ingest_router
+from api.routes.auth import router as auth_router
+from api.routes.admin import router as admin_router
 
 app.include_router(movements_router)
 app.include_router(dashboard_router)
 app.include_router(categories_router)
 app.include_router(ingest_router)
+app.include_router(auth_router)
+app.include_router(admin_router)
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "flonchis-finance"}
+    return {
+        "status": "ok",
+        "service": "flonchis-finance",
+        "env": os.getenv("APP_ENV", "dev"),
+        "version": os.getenv("APP_VERSION", "dev"),
+    }
+
+
+@app.get("/health")
+def health_alias():
+    """Alias para el healthcheck/smoke del pipeline (mismo payload)."""
+    return health()
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

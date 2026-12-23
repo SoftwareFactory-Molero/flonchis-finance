@@ -105,19 +105,19 @@ def test_ingest_csv_inserts_and_categorizes(mock_db_with_rules, sample_movements
     """RF: ingest_csv inserta, deduplica y categoriza."""
     with patch("services.categorizer.classify_batch") as mock_ollama:
         mock_ollama.return_value = "Deportes"
-        result = ingest_csv(mock_db_with_rules, sample_movements)
+        result = ingest_csv(mock_db_with_rules, sample_movements, account_id=1)
     assert "inserted" in result
     assert "skipped_duplicates" in result
     assert "categorized" in result
     assert result["inserted"] > 0  # Los que tienen categoría se insertan
 
 
-def test_ingest_csv_skips_no_classified(mock_db_with_rules, sample_movements):
-    """RF: ingest_csv no inserta movimientos "No clasificado"."""
+def test_ingest_csv_inserts_unclassified_for_review(mock_db_with_rules, sample_movements):
+    """RF: ingest_csv guarda los 'No clasificado' para revisión manual."""
     with patch("services.categorizer.classify_batch") as mock_ollama:
         mock_ollama.return_value = "No clasificado"
-        result = ingest_csv(mock_db_with_rules, sample_movements)
-    # Los 4 primeros se categorizan por reglas (NOMINA→Salario, CARREFOUR→Supermercado,
-    # NETFLIX→Streaming, COMISION→Comisiones bancarias)
-    # El 5º (ALGO DESCONOCIDO) → Ollama → "No clasificado" → no se inserta
-    assert result["inserted"] == 4
+        result = ingest_csv(mock_db_with_rules, sample_movements, account_id=1)
+    # Los 4 primeros se categorizan por reglas; el 5º queda 'No clasificado'
+    # y debe guardarse para que aparezca en la lista de pendientes.
+    assert result["inserted"] == 5
+    assert result["categorized"] == 5

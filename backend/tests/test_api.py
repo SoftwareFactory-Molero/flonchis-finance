@@ -45,8 +45,9 @@ def test_by_category_empty(client):
     assert response.json() == []
 
 
-def test_categories_list_empty(client):
-    """RF: Lista de categorías vacía."""
+def test_categories_list_seeded(client):
+    """RF: Las categorías por defecto están disponibles."""
     response = client.get("/api/categories")
     assert response.status_code == 200
-    assert response.json() == []
+    names = {c["name"] for c in response.json()}
+    assert "Supermercado" in names

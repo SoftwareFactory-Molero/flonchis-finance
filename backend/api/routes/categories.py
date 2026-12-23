@@ -3,14 +3,16 @@
 from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Form, Query
 from sqlalchemy.orm import Session
+from api.security import get_current_user
 from database import get_db
-from models.base import RuleModel, MovementModel, CategoryModel
+from models.base import RuleModel, MovementModel, CategoryModel, UserModel
+from services.access import build_movement_query, get_movement_or_404, validate_category
 
 router = APIRouter(prefix="/api/categories", tags=["categories"])
 
 
 @router.get("/palette")
-def get_palette(db: Session = Depends(get_db)):
+def get_palette(db: Session = Depends(get_db), current_user: UserModel = Depends(get_current_user)):
     """Mapa nombre → color para TODAS las categorías."""
     cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
     palette: dict[str, str] = {c.name: c.color for c in cats}
@@ -21,14 +23,14 @@ def get_palette(db: Session = Depends(get_db)):
 
 
 @router.get("")
-def list_categories(db: Session = Depends(get_db)):
+def list_categories(db: Session = Depends(get_db), current_user: UserModel = Depends(get_current_user)):
     """Lista de categorías configurables."""
     cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
     return [{"id": c.id, "name": c.name, "color": c.color} for c in cats]
 
 
 @router.get("/active")
-def list_active_categories(db: Session = Depends(get_db)):
+def list_active_categories(db: Session = Depends(get_db), current_user: UserModel = Depends(get_current_user)):
     """Lista de nombres de categoría para selects."""
     cats = db.query(CategoryModel).order_by(CategoryModel.name).all()
     return [c.name for c in cats]
@@ -39,6 +41,7 @@ def create_category(
     name: str = Form(...),
     color: str = Form("#6366f1"),
     db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ):
     """Crea una categoría."""
     if not name or not name.strip():
@@ -60,6 +63,7 @@ def update_category(
     name: str = Form(""),
     color: str = Form("#6366f1"),
     db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ):
     """Actualiza nombre y color de categoría."""
     cat = db.query(CategoryModel).get(cat_id)
@@ -73,7 +77,7 @@ def update_category(
 
 
 @router.delete("/categories/{cat_id}")
-def delete_category(cat_id: int, db: Session = Depends(get_db)):
+def delete_category(cat_id: int, db: Session = Depends(get_db), current_user: UserModel = Depends(get_current_user)):
     """Elimina una categoría."""
     cat = db.query(CategoryModel).get(cat_id)
     if not cat:
@@ -90,7 +94,7 @@ def delete_category(cat_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/rules")
-def list_rules(db: Session = Depends(get_db)):
+def list_rules(db: Session = Depends(get_db), current_user: UserModel = Depends(get_current_user)):
     """Lista de reglas de categorización."""
     rules = db.query(RuleModel).order_by(RuleModel.id).all()
     return [{"id": r.id, "keyword": r.keyword, "category": r.category} for r in rules]
@@ -101,6 +105,7 @@ def create_rule(
     keyword: str = Form(...),
     category: str = Form(...),
     db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ):
     """Crea regla de categorización."""
     if not keyword or not category:
@@ -112,7 +117,7 @@ def create_rule(
 
 
 @router.delete("/rules/{rule_id}")
-def delete_rule(rule_id: int, db: Session = Depends(get_db)):
+def delete_rule(rule_id: int, db: Session = Depends(get_db), current_user: UserModel = Depends(get_current_user)):
     """Elimina una regla."""
     rule = db.query(RuleModel).get(rule_id)
     if not rule:
@@ -123,11 +128,16 @@ def delete_rule(rule_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/uncategorized")
-def list_uncategorized(limit: int = 50, db: Session = Depends(get_db)):
-    """Movimientos sin categorizar."""
+def list_uncategorized(
+    limit: int = 50,
+    account_id: int | None = Query(None),
+    db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
+):
+    """Movimientos sin categorizar en el alcance del usuario."""
+    q = build_movement_query(db, current_user, account_id)
     moves = (
-        db.query(MovementModel)
-        .filter(MovementModel.category.in_(["No clasificado", "Sin clasificar"]))
+        q.filter(MovementModel.category.in_(["No clasificado", "Sin clasificar"]))
         .order_by(MovementModel.date.desc())
         .limit(limit)
         .all()
@@ -150,11 +160,11 @@ def categorize_movement(
     category: str = Form(...),
     auto_keyword: str = Form("", alias="auto_keyword"),
     db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ):
     """Categoriza un movimiento y opcionalmente crea una regla."""
-    move = db.query(MovementModel).get(movement_id)
-    if not move:
-        raise HTTPException(404, "Movimiento no encontrado")
+    move = get_movement_or_404(db, current_user, movement_id)
+    category = validate_category(db, category)
     move.category = category
     db.commit()
 
@@ -176,10 +186,12 @@ def categorize_movement(
 @router.post("/reclassify")
 def reclassify_all(
     days_back: int = Query(90, ge=1, le=365),
+    account_id: int | None = Query(None),
     db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ):
     """
-    Re-aplica reglas a TODOS los movimientos en los últimos N días.
+    Re-aplica reglas a los movimientos del alcance del usuario en los últimos N días.
     - Si un movimiento NO tiene categoría → si hay regla, se asigna.
       Si no hay regla → se deja como "Sin clasificar".
     - Si un movimiento YA TIENE categoría → solo se cambia si hay una
@@ -187,7 +199,7 @@ def reclassify_all(
     """
     cutoff = datetime.now() - timedelta(days=days_back)
     all_movements = (
-        db.query(MovementModel)
+        build_movement_query(db, current_user, account_id)
         .filter(MovementModel.date >= cutoff.strftime("%Y-%m-%d"))
         .all()
     )
@@ -218,14 +230,14 @@ def recategorize_movement(
     category: str = Form(...),
     auto_keyword: str = Form("", alias="auto_keyword"),
     db: Session = Depends(get_db),
+    current_user: UserModel = Depends(get_current_user),
 ):
     """
     Recategoriza un movimiento (incluso si ya tenía categoría asignada).
     Opcionalmente crea una regla a partir de la descripción.
     """
-    move = db.query(MovementModel).get(movement_id)
-    if not move:
-        raise HTTPException(404, "Movimiento no encontrado")
+    move = get_movement_or_404(db, current_user, movement_id)
+    category = validate_category(db, category)
 
     old_category = move.category
     move.category = category

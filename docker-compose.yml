@@ -1,29 +1,48 @@
+# Un único compose para TEST y PRODUCCIÓN. Lo ejecutan deploy/test.sh y deploy/release.sh,
+# que fijan ENV_NAME, APP_VERSION, ENV_FILE y puertos. No se monta código: solo imágenes.
+name: flonchis-${ENV_NAME:-test}
+
 services:
   backend:
+    image: flonchis-${ENV_NAME:-test}-backend:${APP_VERSION:-dev}
     build:
       context: .
       dockerfile: Dockerfile.backend
-    ports:
-      - "8000:8000"
-    volumes:
-      # Watchdog: carpeta donde el usuario pone CSVs
-      - ./data/imports:/data/imports
-      # SQLite: base de datos persistente
-      - sqlite-data:/app/data
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    env_file: ${ENV_FILE:-.env}
     environment:
-      - DATABASE_URL=sqlite:////app/data/data.db
-      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      APP_ENV: ${ENV_NAME:-test}
+      APP_VERSION: ${APP_VERSION:-dev}
+      DATABASE_URL: sqlite:////app/data/data.db
+      IMPORT_DIR: /app/data/imports
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - data:/app/data
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8011}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
     restart: unless-stopped
 
   frontend:
+    image: flonchis-${ENV_NAME:-test}-frontend:${APP_VERSION:-dev}
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    ports:
-      - "80:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8082}:80"
     restart: unless-stopped
 
 volumes:
-  sqlite-data:
+  data:
+    name: flonchis-${ENV_NAME:-test}_data

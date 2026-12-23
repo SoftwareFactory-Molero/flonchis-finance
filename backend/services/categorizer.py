@@ -35,8 +35,8 @@ def categorize_movement(db: Session, movement) -> str:
     # Default fallback
     return "Sin clasificar"
 
-def ingest_csv(db: Session, movements: list) -> dict:
-    """Ingesta completa: parsea, deduplica y categoriza."""
+def ingest_csv(db: Session, movements: list, account_id: int) -> dict:
+    """Ingesta completa: parsea, deduplica y categoriza en una cuenta."""
     inserted = 0
     skipped = 0
     categorized = 0
@@ -49,7 +49,7 @@ def ingest_csv(db: Session, movements: list) -> dict:
         category = categorize_movement(db, m)
         insert_movement(db, m.hash, m.date, m.description, m.amount,
                         category=category, value_date=m.value_date,
-                        extra=m.extra, balance=m.balance)
+                        extra=m.extra, balance=m.balance, account_id=account_id)
         inserted += 1
         categorized += 1
 

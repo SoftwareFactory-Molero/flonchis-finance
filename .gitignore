@@ -33,5 +33,10 @@ frontend/dist/
 # Test
 .pytest_cache/
 
+# Environment (nunca en git)
+.env
+.env.*
+!.env.example
+
 # Data
 data/

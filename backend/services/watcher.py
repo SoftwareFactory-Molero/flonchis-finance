@@ -6,6 +6,7 @@ from pathlib import Path
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 from database import SessionLocal
+from models.base import AccountModel
 from services.csv_parser import parse_csv_file
 from services.categorizer import ingest_csv
 
@@ -31,7 +32,17 @@ class CSVHandler(FileSystemEventHandler):
                 logger.warning("No movements parsed from %s", filepath)
                 return
 
-            result = ingest_csv(db, movements)
+            account_id = os.getenv("DEFAULT_ACCOUNT_ID")
+            if account_id:
+                account_id = int(account_id)
+            else:
+                account = db.query(AccountModel).order_by(AccountModel.id).first()
+                if not account:
+                    logger.warning("Sin cuentas; se omite %s", filepath)
+                    return
+                account_id = account.id
+
+            result = ingest_csv(db, movements, account_id)
             logger.info("Ingested: %s", result)
 
             # Rename processed

@@ -1,22 +1,29 @@
-"""API endpoints para dashboard."""
+"""API de dashboard, acotada a las cuentas del usuario."""
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
-from database import get_db
+
 from api.schemas import DashboardSummary
+from api.security import get_current_user
+from database import get_db
+from models.base import MovementModel, UserModel
+from services.access import build_movement_query
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
+
 @router.get("/summary", response_model=DashboardSummary)
 def get_summary(
+    current_user: UserModel = Depends(get_current_user),
+    account_id: int | None = Query(None),
     start_date: str | None = None,
     end_date: str | None = None,
     category: str | None = None,
     db: Session = Depends(get_db),
 ):
-    """Resumen ingresos/gastos/ahorro."""
-    from models.base import MovementModel
-    q = db.query(MovementModel)
+    """Resumen ingresos/gastos/ahorro para el alcance del usuario."""
+    q = build_movement_query(db, current_user, account_id)
     if start_date:
         q = q.filter(MovementModel.date >= start_date)
     if end_date:
@@ -26,25 +33,38 @@ def get_summary(
     rows = q.all()
     income = sum(r.amount for r in rows if r.amount > 0)
     expenses = sum(r.amount for r in rows if r.amount < 0)
-    return DashboardSummary(income=income, expenses=abs(expenses), savings=income + expenses)
+    return DashboardSummary(
+        income=income,
+        expenses=abs(expenses),
+        savings=income + expenses,
+    )
+
 
 @router.get("/by-category")
 def by_category(
+    current_user: UserModel = Depends(get_current_user),
+    account_id: int | None = Query(None),
     start_date: str | None = None,
     end_date: str | None = None,
     db: Session = Depends(get_db),
 ):
-    """Agregado de totales por categoría."""
-    from sqlalchemy import func
-    from models.base import MovementModel
-    q = db.query(
-        MovementModel.category,
-        func.count(MovementModel.id).label("count"),
-        func.sum(MovementModel.amount).label("total"),
+    """Agregado de totales por categoría para el alcance del usuario."""
+    base = build_movement_query(db, current_user, account_id).subquery()
+    q = (
+        db.query(
+            base.c.category,
+            func.count(base.c.id).label("count"),
+            func.sum(base.c.amount).label("total"),
+        )
+        .select_from(base)
     )
     if start_date:
-        q = q.filter(MovementModel.date >= start_date)
+        q = q.filter(base.c.date >= start_date)
     if end_date:
-        q = q.filter(MovementModel.date <= end_date)
-    results = q.group_by(MovementModel.category).all()
-    return [{"category": r[0], "count": r[1], "total": float(r[2])} for r in results if r[0]]
+        q = q.filter(base.c.date <= end_date)
+    results = q.group_by(base.c.category).all()
+    return [
+        {"category": row[0], "count": row[1], "total": float(row[2])}
+        for row in results
+        if row[0]
+    ]

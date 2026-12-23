@@ -267,7 +267,7 @@ function CategoriesPage() {
                       <td className="py-3 px-4 text-gray-700">{m.date}</td>
                       <td className="py-3 px-4 text-gray-900 font-medium max-w-[250px] truncate">{m.description}</td>
                       <td className={`py-3 px-4 text-right font-mono font-semibold ${m.amount >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                        €{Math.abs(m.amount).toFixed(2)}
+                        {m.amount >= 0 ? '+' : '-'}€{Math.abs(m.amount).toFixed(2)}
                       </td>
                       <td className="py-3 px-4">
                         <select
