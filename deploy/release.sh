@@ -9,6 +9,7 @@ SRC=$(cd "$(dirname "$0")/.." && pwd)                       # clon de trabajo (t
 PROD=${PROD_DIR:-$HOME/Code/prod/flonchis-finance}
 export ENV_NAME=prod BACKEND_PORT=$PROD_BACKEND_PORT FRONTEND_PORT=$PROD_FRONTEND_PORT APP_VERSION=$TAG
 export ENV_FILE=$PROD/.env
+export PUBLIC_URL=${PUBLIC_URL:-https://flonchis-finance.molero.org}
 C="flonchis-prod-backend-1"
 LOG=$PROD/releases.log
 

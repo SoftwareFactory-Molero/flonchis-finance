@@ -40,7 +40,14 @@ wait_healthy() {  # wait_healthy <contenedor> <segundos>
 # Pruebas de humo contra la app ya desplegada.
 # Uso: smoke <puerto-frontend> <env> <versión> <fichero-env>
 smoke() {
-  local port=$1 env=$2 version=$3 envfile=$4 base="http://127.0.0.1:$1" fail=0
+  local port=$1 env=$2 version=$3 envfile=$4 fail=0
+  local secure base
+  secure=$(envval "$envfile" COOKIE_SECURE)
+  if [[ -n "${PUBLIC_URL:-}" && "$secure" == "true" ]]; then
+    base="$PUBLIC_URL"
+  else
+    base="http://127.0.0.1:$port"
+  fi
   local health index asset cookie email pass login_json code
 
   health=$(curl -fsS -m 10 "$base/health" || echo '{}')
