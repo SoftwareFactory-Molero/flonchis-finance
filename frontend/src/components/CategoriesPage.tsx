@@ -7,7 +7,8 @@ import {
   CheckCircle, Search, Save, Sparkles
 } from 'lucide-react';
 import { categories } from '../api/client';
-import { CategoryRule } from '../types';
+import { CategoryRule, Movement } from '../types';
+import { errorMessage } from '../lib/errors';
 
 type Tab = 'uncategorized' | 'rules' | 'categories';
 
@@ -15,7 +16,7 @@ function CategoriesPage() {
   const [activeTab, setActiveTab] = useState<Tab>('uncategorized');
   const [categoriesList, setCategoriesList] = useState<{ id: number; name: string; color: string }[]>([]);
   const [rules, setRules] = useState<CategoryRule[]>([]);
-  const [uncategorized, setUncategorized] = useState<any[]>([]);
+  const [uncategorized, setUncategorized] = useState<Movement[]>([]);
   const [newCategory, setNewCategory] = useState('');
   const [newCategoryColor, setNewCategoryColor] = useState('#6366f1');
   const presetColors = ['#6366f1', '#8b5cf6', '#a855f7', '#d946ef', '#ec4899', '#f43f5e', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#ef4444', '#10b981'];
@@ -58,8 +59,8 @@ function CategoriesPage() {
       setNewCategoryColor('#6366f1');
       await fetchData();
       showMsg('success', `Categoría "${newCategory.trim()}" creada`);
-    } catch (e: any) {
-      showMsg('error', e.message || 'Error creando categoría');
+    } catch (e) {
+      showMsg('error', errorMessage(e, 'Error creando categoría'));
     }
   };
 
@@ -69,8 +70,8 @@ function CategoriesPage() {
       await categories.deleteCategory(id);
       await fetchData();
       showMsg('success', 'Categoría eliminada');
-    } catch (e: any) {
-      showMsg('error', e.message || 'Error eliminando categoría');
+    } catch (e) {
+      showMsg('error', errorMessage(e, 'Error eliminando categoría'));
     }
   };
 
@@ -82,8 +83,8 @@ function CategoriesPage() {
       setNewKeyword('');
       await fetchData();
       showMsg('success', `Regla creada: "${newKeyword.trim()}" → ${selectedCategory}`);
-    } catch (e: any) {
-      showMsg('error', e.message || 'Error creando regla');
+    } catch (e) {
+      showMsg('error', errorMessage(e, 'Error creando regla'));
     }
   };
 
@@ -93,8 +94,8 @@ function CategoriesPage() {
       await categories.deleteRule(id);
       await fetchData();
       showMsg('success', 'Regla eliminada');
-    } catch (e: any) {
-      showMsg('error', e.message || 'Error eliminando regla');
+    } catch (e) {
+      showMsg('error', errorMessage(e, 'Error eliminando regla'));
     }
   };
 
@@ -108,8 +109,8 @@ function CategoriesPage() {
       showMsg('success', msgText);
       setAutoKeywordsPerMove(prev => { const n = { ...prev }; delete n[id]; return n; });
       if (!moveKeyword) setAutoKeyword('');
-    } catch (e: any) {
-      showMsg('error', e.message || 'Error categorizando');
+    } catch (e) {
+      showMsg('error', errorMessage(e, 'Error categorizando'));
     }
   };
 
@@ -118,8 +119,8 @@ function CategoriesPage() {
       const result = await categories.reclassifyAll(reclassifyDays);
       showMsg('success', `${result.reclassified} recategorizado(s) en los últimos ${result.days_back} días`);
       await fetchData();
-    } catch (e: any) {
-      showMsg('error', e.message || 'Error recategorizando');
+    } catch (e) {
+      showMsg('error', errorMessage(e, 'Error recategorizando'));
     }
   };
 
@@ -131,7 +132,7 @@ function CategoriesPage() {
 
   // Extract suggested keyword from description
   const extractKeyword = (description: string): string => {
-    const parts = description.split(/[\s.\/#-]+/);
+    const parts = description.split(/[\s./#-]+/);
     return parts[0]?.toUpperCase() || '';
   };
 

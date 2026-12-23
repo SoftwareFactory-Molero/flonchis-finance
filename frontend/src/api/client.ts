@@ -2,7 +2,7 @@
 
 const API_BASE = "/api";
 
-async function fetchAPI<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request(path: string, options: RequestInit = {}): Promise<Response> {
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
     ...options,
@@ -18,8 +18,21 @@ async function fetchAPI<T>(path: string, options: RequestInit = {}): Promise<T> 
     }
     throw new Error(detail);
   }
+  return res;
+}
+
+async function fetchAPI<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await request(path, options);
   if (res.status === 204) return undefined as T;
   return res.json();
+}
+
+async function fetchPage<T>(path: string, options: RequestInit = {}): Promise<{ items: T; total: number }> {
+  const res = await request(path, options);
+  const items = (await res.json()) as T;
+  const totalHeader = res.headers.get("X-Total-Count");
+  const total = totalHeader ? Number(totalHeader) : Array.isArray(items) ? items.length : 0;
+  return { items, total };
 }
 
 const jsonHeaders = { "Content-Type": "application/json" };
@@ -73,6 +86,8 @@ export const admin = {
 export const movements = {
   list: (params: Record<string, string>) =>
     fetchAPI<Movement[]>(`/movements?${new URLSearchParams(params).toString()}`),
+  listPage: (params: Record<string, string>) =>
+    fetchPage<Movement[]>(`/movements?${new URLSearchParams(params).toString()}`),
   create: (data: MovementInput) =>
     fetchAPI<Movement>("/movements", { method: "POST", headers: jsonHeaders, body: JSON.stringify(data) }),
   update: (id: number, data: MovementUpdate) =>
@@ -191,7 +206,7 @@ export interface MovementInput {
   amount: number;
   category: string | null;
   value_date?: string | null;
-  extra?: string;
+  extra?: string | null;
   balance?: number | null;
 }
 

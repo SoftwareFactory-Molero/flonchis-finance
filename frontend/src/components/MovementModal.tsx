@@ -1,43 +1,60 @@
-/** Modal para crear/editar un movimiento. */
-
 import { useEffect, useState } from 'react';
-import { X, Loader2, AlertCircle } from 'lucide-react';
-import { movements } from '../api/client';
-import type { Account, Category, Movement, MovementInput, MovementUpdate } from '../types';
+import * as Dialog from '@radix-ui/react-dialog';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { AlertCircle, Loader2, X } from 'lucide-react';
+import type { Account, Category, Movement, MovementInput } from '../types';
+import { errorMessage } from '../lib/errors';
+import { toLocalDateISO } from '../lib/dateRange';
+import { Button } from './ui/button';
+
+type ModalMode = 'create' | 'edit';
 
 interface MovementModalProps {
   open: boolean;
-  mode: 'create' | 'edit';
+  mode: ModalMode;
   movement: Movement | null;
   accounts: Account[];
   categories: Category[];
   onClose: () => void;
-  onSaved: () => void | Promise<void>;
+  onSubmit: (data: MovementInput, mode: ModalMode, movement: Movement | null) => Promise<void>;
 }
 
-interface FormState {
-  account_id: number | string;
-  date: string;
-  description: string;
-  amount: string;
-  category: string;
-  value_date: string;
-  extra: string;
-  balance: string;
-}
+const formSchema = z.object({
+  account_id: z
+    .string()
+    .trim()
+    .min(1, 'Selecciona una cuenta')
+    .refine((value) => Number.isFinite(Number(value)) && Number(value) > 0, 'Selecciona una cuenta'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida'),
+  description: z
+    .string()
+    .trim()
+    .min(1, 'La descripción es obligatoria')
+    .max(500, 'Máximo 500 caracteres'),
+  amount: z
+    .string()
+    .trim()
+    .refine((value) => value !== '' && Number.isFinite(Number(value)), 'Importe inválido'),
+  category: z.string(),
+  value_date: z.string(),
+  balance: z.string(),
+  extra: z.string().max(1000, 'Máximo 1000 caracteres'),
+});
 
-const today = () => new Date().toISOString().split('T')[0];
+type FormValues = z.infer<typeof formSchema>;
 
-const emptyForm = (accounts: Account[]): FormState => ({
-  account_id: accounts[0]?.id ?? '',
-  date: today(),
+const emptyForm: FormValues = {
+  account_id: '',
+  date: toLocalDateISO(new Date()),
   description: '',
   amount: '',
   category: '',
   value_date: '',
-  extra: '',
   balance: '',
-});
+  extra: '',
+};
 
 export default function MovementModal({
   open,
@@ -46,243 +63,268 @@ export default function MovementModal({
   accounts,
   categories,
   onClose,
-  onSaved,
+  onSubmit,
 }: MovementModalProps) {
-  const [form, setForm] = useState<FormState>(() => emptyForm(accounts));
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [showDetails, setShowDetails] = useState(false);
+
+  const form = useForm<FormValues>({
+    defaultValues: emptyForm,
+    resolver: zodResolver(formSchema),
+  });
 
   useEffect(() => {
     if (!open) return;
-    if (mode === 'edit' && movement) {
-      setForm({
-        account_id: movement.account_id,
-        date: movement.date,
-        description: movement.description,
-        amount: String(movement.amount),
-        category: movement.category ?? '',
-        value_date: movement.value_date ?? '',
-        extra: movement.extra ?? '',
-        balance: movement.balance !== null && movement.balance !== undefined ? String(movement.balance) : '',
-      });
-    } else {
-      setForm(emptyForm(accounts));
-    }
-    setError('');
-    setSaving(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, mode, movement?.id]);
+    form.reset({
+      account_id: movement ? String(movement.account_id) : accounts[0] ? String(accounts[0].id) : '',
+      date: movement?.date ?? toLocalDateISO(new Date()),
+      description: movement?.description ?? '',
+      amount: movement ? String(movement.amount) : '',
+      category: movement?.category ?? '',
+      value_date: movement?.value_date ?? '',
+      balance: movement?.balance != null ? String(movement.balance) : '',
+      extra: movement?.extra ?? '',
+    });
+    setShowDetails(false);
+    setFormError('');
+  }, [open, mode, movement, accounts, form]);
 
-  if (!open) return null;
-
-  const update = <K extends keyof FormState>(key: K, value: FormState[K]) =>
-    setForm(prev => ({ ...prev, [key]: value }));
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    const amount = Number(form.amount);
-    if (!form.description.trim()) {
-      setError('La descripción es obligatoria.');
-      return;
-    }
-    if (!form.date) {
-      setError('La fecha es obligatoria.');
-      return;
-    }
-    if (!form.account_id || !accounts.some(a => a.id === Number(form.account_id))) {
-      setError('Selecciona una cuenta válida.');
-      return;
-    }
-    if (!Number.isFinite(amount)) {
-      setError('El importe debe ser un número.');
-      return;
-    }
-
-    const payload: MovementInput = {
-      account_id: Number(form.account_id),
-      date: form.date,
-      description: form.description.trim(),
-      amount,
-      category: form.category || null,
-      value_date: form.value_date || null,
-      extra: form.extra,
-      balance: form.balance === '' ? null : Number(form.balance),
-    };
-
-    setSaving(true);
+  const submit = form.handleSubmit(async (values) => {
+    setFormError('');
     try {
-      if (mode === 'edit' && movement) {
-        const update: MovementUpdate = { ...payload };
-        await movements.update(movement.id, update);
-      } else {
-        await movements.create(payload);
-      }
-      await onSaved();
+      await onSubmit(
+        {
+          account_id: Number(values.account_id),
+          date: values.date,
+          description: values.description.trim(),
+          amount: Number(values.amount),
+          category: values.category || null,
+          value_date: values.value_date || null,
+          balance: values.balance.trim() ? Number(values.balance) : null,
+          extra: values.extra.trim() ? values.extra.trim() : null,
+        },
+        mode,
+        movement,
+      );
       onClose();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar el movimiento');
-    } finally {
-      setSaving(false);
+    } catch (error) {
+      setFormError(errorMessage(error, 'No se pudo guardar el movimiento'));
     }
-  };
+  });
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onMouseDown={e => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
-          <h2 className="text-lg font-semibold text-gray-900">
-            {mode === 'edit' ? 'Editar movimiento' : 'Nuevo movimiento'}
-          </h2>
-          <button
-            onClick={onClose}
-            className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
-            aria-label="Cerrar"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-xl dark:border-gray-800 dark:bg-gray-900">
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Cuenta</label>
-              <select
-                value={form.account_id}
-                onChange={e => update('account_id', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+              <Dialog.Title className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                {mode === 'edit' ? 'Editar movimiento' : 'Nuevo movimiento'}
+              </Dialog.Title>
+              <Dialog.Description className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                {mode === 'edit'
+                  ? 'Actualiza los datos del movimiento. Los cambios se guardan al pulsar Guardar.'
+                  : 'Añade un gasto o ingreso a la cuenta seleccionada.'}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
+              <button
+                type="button"
+                aria-label="Cerrar"
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800 dark:hover:text-gray-200"
               >
-                {accounts.map(a => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Fecha</label>
-              <input
-                type="date"
-                value={form.date}
-                onChange={e => update('date', e.target.value)}
-                required
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
+                <X className="h-5 w-5" />
+              </button>
+            </Dialog.Close>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
-            <input
-              type="text"
-              value={form.description}
-              onChange={e => update('description', e.target.value)}
-              required
-              maxLength={500}
-              placeholder="Ej: Compra supermercado"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
+          <form onSubmit={submit} className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label htmlFor="movement-description" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Descripción
+                </label>
+                <input
+                  id="movement-description"
+                  autoComplete="off"
+                  autoFocus={mode === 'create'}
+                  aria-invalid={form.formState.errors.description ? true : undefined}
+                  aria-describedby={form.formState.errors.description ? 'movement-description-error' : undefined}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 placeholder:text-gray-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:placeholder:text-gray-500"
+                  placeholder="Nombre del movimiento"
+                  {...form.register('description')}
+                />
+                {form.formState.errors.description ? (
+                  <p id="movement-description-error" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    {form.formState.errors.description.message}
+                  </p>
+                ) : null}
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Importe (€)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={form.amount}
-                onChange={e => update('amount', e.target.value)}
-                required
-                placeholder="-45.30"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 font-mono"
-              />
-              <p className="mt-1 text-xs text-gray-400">Negativo = gasto, positivo = ingreso.</p>
+              <div>
+                <label htmlFor="movement-account" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Cuenta
+                </label>
+                <select
+                  id="movement-account"
+                  aria-invalid={form.formState.errors.account_id ? true : undefined}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  {...form.register('account_id')}
+                >
+                  <option value="">Selecciona una cuenta</option>
+                  {accounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+                </select>
+                {form.formState.errors.account_id ? (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    {form.formState.errors.account_id.message}
+                  </p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="movement-date" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Fecha
+                </label>
+                <input
+                  id="movement-date"
+                  type="date"
+                  aria-invalid={form.formState.errors.date ? true : undefined}
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  {...form.register('date')}
+                />
+                {form.formState.errors.date ? (
+                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    {form.formState.errors.date.message}
+                  </p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="movement-amount" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Importe
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">€</span>
+                  <input
+                    id="movement-amount"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-invalid={form.formState.errors.amount ? true : undefined}
+                    aria-describedby={form.formState.errors.amount ? 'movement-amount-error' : undefined}
+                    className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-7 pr-3 text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                    placeholder="0.00"
+                    {...form.register('amount')}
+                  />
+                </div>
+                {form.formState.errors.amount ? (
+                  <p id="movement-amount-error" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    {form.formState.errors.amount.message}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="movement-category" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  Categoría
+                </label>
+                <select
+                  id="movement-category"
+                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                  {...form.register('category')}
+                >
+                  <option value="">Sin categoría</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.name}>
+                      {category.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Categoría</label>
-              <select
-                value={form.category}
-                onChange={e => update('category', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+
+            <details
+              open={showDetails}
+              onToggle={(event) => setShowDetails(event.currentTarget.open)}
+              className="rounded-lg border border-gray-200 dark:border-gray-800"
+            >
+              <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                Detalles opcionales
+              </summary>
+              <div className="grid gap-4 border-t border-gray-100 px-3 py-3 sm:grid-cols-2 dark:border-gray-800">
+                <div>
+                  <label htmlFor="movement-value-date" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Fecha valor
+                  </label>
+                  <input
+                    id="movement-value-date"
+                    type="date"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                    {...form.register('value_date')}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="movement-balance" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Saldo después
+                  </label>
+                  <input
+                    id="movement-balance"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                    placeholder="Opcional"
+                    {...form.register('balance')}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="movement-extra" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Notas
+                  </label>
+                  <textarea
+                    id="movement-extra"
+                    rows={2}
+                    maxLength={1000}
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                    placeholder="Nota opcional"
+                    {...form.register('extra')}
+                  />
+                  {form.formState.errors.extra ? (
+                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                      {form.formState.errors.extra.message}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </details>
+
+            {formError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300"
               >
-                <option value="">Sin categoría</option>
-                {categories.map(c => (
-                  <option key={c.id} value={c.name}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-          </div>
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            ) : null}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Fecha de operación <span className="text-gray-400">(opcional)</span>
-              </label>
-              <input
-                type="date"
-                value={form.value_date}
-                onChange={e => update('value_date', e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-              />
+            <div className="flex justify-end gap-2 pt-2">
+              <Dialog.Close asChild>
+                <Button variant="outline" type="button" disabled={form.formState.isSubmitting}>
+                  Cancelar
+                </Button>
+              </Dialog.Close>
+              <Button type="submit" disabled={form.formState.isSubmitting}>
+                {form.formState.isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {mode === 'edit' ? 'Actualizar' : 'Guardar movimiento'}
+              </Button>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Saldo después <span className="text-gray-400">(opcional)</span>
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                value={form.balance}
-                onChange={e => update('balance', e.target.value)}
-                placeholder="0.00"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 font-mono"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Notas / datos extra <span className="text-gray-400">(opcional)</span>
-            </label>
-            <textarea
-              value={form.extra}
-              onChange={e => update('extra', e.target.value)}
-              rows={2}
-              maxLength={1000}
-              placeholder="Referencia, concepto, etc."
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving || accounts.length === 0}
-              className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              {saving ? 'Guardando...' : 'Guardar'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

@@ -32,7 +32,7 @@ export interface MovementInput {
   amount: number;
   category: string | null;
   value_date?: string | null;
-  extra?: string;
+  extra?: string | null;
   balance?: number | null;
 }
 

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from api.schemas import MovementCreate, MovementResponse, MovementUpdate
@@ -40,6 +40,7 @@ def _recompute_hash_if_needed(movement: MovementModel, changes: dict) -> str:
 
 @router.get("", response_model=list[MovementResponse])
 def list_movements(
+    response: Response,
     current_user: UserModel = Depends(get_current_user),
     account_id: int | None = Query(None),
     db: Session = Depends(get_db),
@@ -49,6 +50,8 @@ def list_movements(
     category: str | None = None,
     start_date: str | None = None,
     end_date: str | None = None,
+    sort: str = Query("date"),
+    order: str = Query("desc"),
 ):
     """Listado paginado con filtros, acotado al usuario/cuenta."""
     q = build_movement_query(db, current_user, account_id)
@@ -60,12 +63,28 @@ def list_movements(
         q = q.filter(MovementModel.date >= start_date)
     if end_date:
         q = q.filter(MovementModel.date <= end_date)
-    return (
-        q.order_by(MovementModel.date.desc(), MovementModel.id.desc())
+
+    if sort not in {"date", "amount", "description"}:
+        raise HTTPException(status_code=400, detail="Orden de fecha, importe o descripción válidos")
+    if order not in {"asc", "desc"}:
+        raise HTTPException(status_code=400, detail="Orden asc o desc válidos")
+
+    total = q.count()
+    if sort == "date":
+        order_clause = MovementModel.date.desc() if order == "desc" else MovementModel.date.asc()
+    elif sort == "amount":
+        order_clause = MovementModel.amount.desc() if order == "desc" else MovementModel.amount.asc()
+    else:
+        order_clause = MovementModel.description.desc() if order == "desc" else MovementModel.description.asc()
+
+    rows = (
+        q.order_by(order_clause, MovementModel.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
     )
+    response.headers["X-Total-Count"] = str(total)
+    return rows
 
 
 @router.post("", response_model=MovementResponse, status_code=201)
