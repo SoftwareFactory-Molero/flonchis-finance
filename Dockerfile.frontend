@@ -10,7 +10,7 @@ RUN npm ci
 COPY frontend/ .
 # Prod: public/icons (icono antiguo). Test: public/icons-test (icono con TEST).
 # deploy/test.sh pasa ICON_DIR=icons-test; deploy/release.sh deja el valor por defecto.
-RUN rm -rf frontend/public/icons && cp -r "frontend/public/${ICON_DIR}" frontend/public/icons && npm run build
+RUN rm -rf /tmp/icons && cp -r "public/${ICON_DIR}" /tmp/icons && rm -rf public/icons && mv /tmp/icons public/icons && npm run build
 
 FROM nginx:alpine AS prod
 COPY --from=build /app/dist /usr/share/nginx/html
