@@ -36,6 +36,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
+      args:
+        ICON_DIR: ${ICON_DIR:-icons}
     depends_on:
       backend:
         condition: service_healthy

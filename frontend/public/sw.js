@@ -1,4 +1,4 @@
-const CACHE = 'flonchis-shell-v1';
+const CACHE = 'flonchis-shell-v2';
 const APP_SHELL = '/';
 
 self.addEventListener('install', () => {

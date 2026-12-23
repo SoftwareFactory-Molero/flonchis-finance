@@ -8,6 +8,7 @@ TAG=${1:-}; [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "uso: deploy/release.
 SRC=$(cd "$(dirname "$0")/.." && pwd)                       # clon de trabajo (test/flonchis-finance)
 PROD=${PROD_DIR:-$HOME/Code/prod/flonchis-finance}
 export ENV_NAME=prod BACKEND_PORT=$PROD_BACKEND_PORT FRONTEND_PORT=$PROD_FRONTEND_PORT APP_VERSION=$TAG
+export ICON_DIR=icons
 export ENV_FILE=$PROD/.env
 export PUBLIC_URL=${PUBLIC_URL:-https://flonchis-finance.molero.org}
 C="flonchis-prod-backend-1"

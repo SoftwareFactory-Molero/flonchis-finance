@@ -16,6 +16,7 @@ sha=$(git rev-parse --short HEAD)
 dirty=""
 [[ -n $(git status --porcelain --untracked-files=no) ]] && dirty="-dirty"
 export APP_VERSION="test-$sha$dirty"
+export ICON_DIR=icons-test
 C="flonchis-test-backend-1"
 
 step "Construyendo imágenes ($APP_VERSION)"

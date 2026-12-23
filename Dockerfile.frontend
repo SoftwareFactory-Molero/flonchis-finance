@@ -1,12 +1,16 @@
 FROM node:20-alpine AS build
 
+ARG ICON_DIR=icons
+
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci
 
 COPY frontend/ .
-RUN npm run build
+# Prod: public/icons (icono antiguo). Test: public/icons-test (icono con TEST).
+# deploy/test.sh pasa ICON_DIR=icons-test; deploy/release.sh deja el valor por defecto.
+RUN rm -rf frontend/public/icons && cp -r "frontend/public/${ICON_DIR}" frontend/public/icons && npm run build
 
 FROM nginx:alpine AS prod
 COPY --from=build /app/dist /usr/share/nginx/html
