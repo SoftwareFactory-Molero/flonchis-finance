@@ -28,6 +28,12 @@ export default tseslint.config(
     },
   },
   {
+    files: ['public/sw.js'],
+    languageOptions: {
+      globals: globals.serviceworker,
+    },
+  },
+  {
     files: [
       'src/App.tsx',
       'src/components/AdminPage.tsx',

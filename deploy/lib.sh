@@ -48,7 +48,7 @@ smoke() {
   else
     base="http://127.0.0.1:$port"
   fi
-  local health index asset cookie email pass login_json code
+  local health index asset headers cookie email pass login_json code
 
   health=$(curl -fsS -m 10 "$base/health" || echo '{}')
   if python3 -c 'import json,sys; d=json.loads(sys.argv[1]); sys.exit(not (d.get("status")=="ok" and d.get("env")==sys.argv[2] and d.get("version")==sys.argv[3]))' "$health" "$env" "$version"; then
@@ -70,10 +70,33 @@ smoke() {
     done
     if [[ $ok_assets == 1 ]]; then ok "assets JS/CSS responden 200"; else printf '  \033[31m✗ un asset no responde 200\033[0m\n' >&2; fail=1; fi
   else
-    printf '  \033[31m✗ no se encontraron assets en el index\033[0m\n' >&2; fail=1
-  fi
+      printf '  \033[31m✗ no se encontraron assets en el index\033[0m\n' >&2
+    fi
 
-  code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$base/no-existe" || true)
+    headers=$(curl -fsSI "$base/" || true)
+    for h in \
+      "x-content-type-options: nosniff" \
+      "x-frame-options: sameorigin" \
+      "referrer-policy: strict-origin-when-cross-origin" \
+      "strict-transport-security: max-age=" \
+      "permissions-policy: accelerometer=" \
+      "cross-origin-opener-policy: same-origin" \
+      "cross-origin-resource-policy: same-origin" \
+      "content-security-policy: default-src 'self'"; do
+      if ! printf '%s\n' "$headers" | grep -qi "^${h}"; then
+        printf '  \033[31m✗ falta header de seguridad: %s\033[0m\n' "$h" >&2
+        fail=1
+      fi
+    done
+    [[ $fail == 0 ]] && ok "headers de seguridad presentes"
+
+    for path in /manifest.webmanifest /sw.js /icons/icon-192.png /icons/icon-512.png /icons/apple-touch-icon.png; do
+      code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$base$path" || true)
+      [[ $code == 200 ]] || { printf '  \033[31m✗ %s devolvió %s\033[0m\n' "$path" "$code" >&2; fail=1; }
+    done
+    [[ $fail == 0 ]] && ok "manifest/SW/íconos PWA responden 200"
+
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$base/no-existe" || true)
   [[ $code == 200 ]] && ok "ruta desconocida cae en la SPA" || { printf '  \033[31m✗ ruta desconocida devuelva %s (esperado 200)\033[0m\n' "$code" >&2; fail=1; }
 
   code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$base/api/movements" || true)
