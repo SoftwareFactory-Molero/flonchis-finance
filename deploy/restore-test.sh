@@ -6,7 +6,7 @@ clean_env "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" "$@"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 bk=${1:-}; [[ -f $bk ]] || die "uso: deploy/restore-test.sh <fichero.db.gz>  (copias en $ROOT/backups/flonchis-finance)"
 
-export ENV_NAME=test BACKEND_PORT=$TEST_BACKEND_PORT FRONTEND_PORT=$TEST_FRONTEND_PORT ENV_FILE=$ROOT/.env
+export ENV_NAME=test BACKEND_PORT=$TEST_BACKEND_PORT FRONTEND_PORT=$TEST_FRONTEND_PORT ENV_FILE=$ROOT/.env APP_VERSION="test-$(git -C "$ROOT" rev-parse --short HEAD)"
 C=flonchis-test-backend-1
 VOL=flonchis-test_data
 
@@ -29,7 +29,7 @@ version=$(curl -fsS "http://127.0.0.1:$TEST_FRONTEND_PORT/health" | python3 -c '
 [[ -n $version ]] || die "no se pudo leer la versión del backend"
 smoke "$TEST_FRONTEND_PORT" test "$version" "$ROOT/.env" || die "las pruebas de humo fallaron tras restaurar"
 
-tmp=$(mktemp --suffix=.db)
+tmp=$(mktemp /tmp/flonchis-restore.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
 gzip -dc "$bk" > "$tmp"
 backup_count=$(python3 - "$tmp" <<'PY'
