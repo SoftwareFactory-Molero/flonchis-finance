@@ -81,6 +81,35 @@ describe('useDashboard', () => {
     );
   });
 
+  it('devuelve ceros y no carga cuando el rango personalizado está incompleto', async () => {
+    vi.mocked(dashboard.summary).mockResolvedValue({ income: 100, expenses: 50, savings: 50 });
+    vi.mocked(dashboard.byCategory).mockResolvedValue([]);
+    vi.mocked(movementsApi.listPage).mockResolvedValue({ items: [], total: 0 });
+
+    const { result } = renderHook(
+      () =>
+        useDashboard({
+          ...options,
+          filters: {
+            ...options.filters,
+            dateRange: 'custom',
+            selectedMonth: '',
+            customStart: '2026-11-01',
+            customEnd: '',
+          },
+          periodReady: false,
+        }),
+      { wrapper: createWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.isLoading).toBe(true));
+    expect(result.current.summary).toEqual({ income: 0, expenses: 0, savings: 0 });
+    expect(result.current.previousSummary).toEqual({ income: 0, expenses: 0, savings: 0 });
+    expect(result.current.byCategory).toEqual([]);
+    expect(result.current.movements).toEqual([]);
+    expect(dashboard.summary).not.toHaveBeenCalled();
+  });
+
   it('expone mutaciones que envían al backend y refrescan el panel', async () => {
     vi.mocked(dashboard.summary).mockResolvedValue({ income: 0, expenses: 0, savings: 0 });
     vi.mocked(dashboard.byCategory).mockResolvedValue([]);

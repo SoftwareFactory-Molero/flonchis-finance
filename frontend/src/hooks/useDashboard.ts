@@ -45,6 +45,8 @@ export interface UseDashboardResult {
   isMutating: boolean;
 }
 
+const EMPTY_SUMMARY: DashboardSummary = { income: 0, expenses: 0, savings: 0 };
+
 export function useDashboard(options: DashboardQueryOptions): UseDashboardResult {
   const {
     filters,
@@ -160,8 +162,8 @@ export function useDashboard(options: DashboardQueryOptions): UseDashboardResult
   };
 
   return {
-    summary: summary.data,
-    previousSummary: previousSummary.data,
+    summary: summary.data ?? EMPTY_SUMMARY,
+    previousSummary: previousSummary.data ?? EMPTY_SUMMARY,
     byCategory: byCategory.data ?? [],
     movements: movementsQuery.data?.items ?? [],
     total: movementsQuery.data?.total ?? 0,
