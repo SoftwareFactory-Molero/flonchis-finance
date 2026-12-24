@@ -23,7 +23,8 @@ const options = {
   filters: {
     search: '',
     category: '',
-    dateRange: '30d' as const,
+    dateRange: 'month' as const,
+    selectedMonth: '2026-12',
     customStart: '',
     customEnd: '',
   },

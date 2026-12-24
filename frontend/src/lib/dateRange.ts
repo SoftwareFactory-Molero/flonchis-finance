@@ -1,4 +1,4 @@
-export type DateRange = 'all' | '7d' | '30d' | '90d' | 'custom';
+export type DateRange = 'month' | 'custom';
 
 export interface DateRangeValue {
   start?: string;
@@ -17,6 +17,7 @@ export interface DashboardFilterParams {
   search: string;
   category: string;
   dateRange: DateRange;
+  selectedMonth: string;
   customStart: string;
   customEnd: string;
   sort?: 'date' | 'amount' | 'description';
@@ -26,6 +27,10 @@ export interface DashboardFilterParams {
 export function toLocalDateISO(date: Date): string {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 10);
+}
+
+export function toMonthISO(date: Date = new Date()): string {
+  return toLocalDateISO(date).slice(0, 7);
 }
 
 export function addDaysISO(isoDate: string, days: number): string {
@@ -41,34 +46,85 @@ export function diffInDaysISO(startIso: string, endIso: string): number {
   return Math.round((end - start) / 86_400_000);
 }
 
+const MONTH_NAMES = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
+export function formatMonthLabel(month: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return month;
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  if (monthNumber < 1 || monthNumber > 12) return month;
+  const name = MONTH_NAMES[monthNumber - 1];
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${year}`;
+}
+
 export function getDateRange(
   range: DateRange,
   now: Date = new Date(),
+  selectedMonth = '',
   customStart = '',
   customEnd = '',
 ): DateRangeValue {
-  const end = toLocalDateISO(now);
-  if (range === 'custom') {
-    const result: DateRangeValue = { end: customEnd || end };
-    if (customStart) result.start = customStart;
-    return result;
+  if (range === 'month') {
+    return monthBounds(selectedMonth) ?? { end: toLocalDateISO(now) };
   }
 
-  if (range === 'all') return { end };
+  if (customStart && customEnd) return { start: customStart, end: customEnd };
+  if (customEnd) return { end: customEnd };
+  return { start: customStart, end: toLocalDateISO(now) };
+}
 
-  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
-  return { start: addDaysISO(end, -(days - 1)), end };
+function monthBounds(month: string): { start: string; end: string } | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  if (monthNumber < 1 || monthNumber > 12) return null;
+  const paddedMonth = String(monthNumber).padStart(2, '0');
+  const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  return {
+    start: `${year}-${paddedMonth}-01`,
+    end: `${year}-${paddedMonth}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
+function previousMonthBounds(month: string): { start: string; end: string } | null {
+  const bounds = monthBounds(month);
+  if (!bounds) return null;
+  const [year, monthNumber] = bounds.start.slice(0, 7).split('-').map(Number);
+  const date = new Date(Date.UTC(year, monthNumber - 1, 1));
+  date.setUTCMonth(date.getUTCMonth() - 1);
+  const previousYear = date.getUTCFullYear();
+  const previousMonth = date.getUTCMonth() + 1;
+  const paddedMonth = String(previousMonth).padStart(2, '0');
+  const lastDay = new Date(Date.UTC(previousYear, previousMonth, 0)).getUTCDate();
+  return {
+    start: `${previousYear}-${paddedMonth}-01`,
+    end: `${previousYear}-${paddedMonth}-${String(lastDay).padStart(2, '0')}`,
+  };
 }
 
 export function getPreviousRange(
   range: DateRange,
   now: Date = new Date(),
+  selectedMonth = '',
   customStart = '',
   customEnd = '',
 ): PreviousRange | null {
-  if (range === 'all') return null;
-
-  const current = getDateRange(range, now, customStart, customEnd);
+  const current = getDateRange(range, now, selectedMonth, customStart, customEnd);
   if (!current.start) return null;
 
   if (range === 'custom') {
@@ -77,9 +133,7 @@ export function getPreviousRange(
     return { start: addDaysISO(end, -(days - 1)), end };
   }
 
-  const days = range === '7d' ? 7 : range === '30d' ? 30 : 90;
-  const end = addDaysISO(current.start, -1);
-  return { start: addDaysISO(end, -(days - 1)), end };
+  return previousMonthBounds(selectedMonth);
 }
 
 export function buildDashboardParams(
@@ -102,6 +156,7 @@ export function buildDashboardParams(
   const range = getDateRange(
     filters.dateRange,
     now,
+    filters.selectedMonth,
     filters.customStart,
     filters.customEnd,
   );

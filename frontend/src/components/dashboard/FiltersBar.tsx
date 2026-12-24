@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Calendar, ChevronDown, Filter, RefreshCw, Search, X } from 'lucide-react';
 import type { DateRange } from '../../lib/dateRange';
+import { formatMonthLabel } from '../../lib/dateRange';
 import { Button } from '../ui/button';
 
 interface FiltersBarProps {
   search: string;
   category: string;
   dateRange: DateRange;
+  selectedMonth: string;
+  months: string[];
+  onMonthChange: (month: string) => void;
   customStart: string;
   customEnd: string;
   categories: { id: number; name: string; color: string }[];
@@ -21,18 +25,13 @@ interface FiltersBarProps {
   onResetFilters: () => void;
 }
 
-const presetOptions: { value: DateRange; label: string }[] = [
-  { value: 'all', label: 'Todo' },
-  { value: '7d', label: '7 días' },
-  { value: '30d', label: '30 días' },
-  { value: '90d', label: '90 días' },
-  { value: 'custom', label: 'Personalizado...' },
-];
-
 export function FiltersBar({
   search,
   category,
   dateRange,
+  selectedMonth,
+  months,
+  onMonthChange,
   customStart,
   customEnd,
   categories,
@@ -47,7 +46,9 @@ export function FiltersBar({
   onResetFilters,
 }: FiltersBarProps) {
   const [showDateDropdown, setShowDateDropdown] = useState(false);
-  const dateLabel = presetOptions.find((option) => option.value === dateRange)?.label ?? dateRange;
+  const customInvalid = Boolean(customStart && customEnd && customStart > customEnd);
+  const triggerLabel =
+    dateRange === 'custom' ? 'Personalizado' : selectedMonth ? formatMonthLabel(selectedMonth) : 'Meses';
 
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:p-4 dark:border-gray-800 dark:bg-gray-900">
@@ -95,7 +96,7 @@ export function FiltersBar({
           className="flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800"
         >
           <Calendar className="h-4 w-4 text-gray-400" />
-          {dateLabel}
+          {triggerLabel}
           <ChevronDown className="h-3 w-3 text-gray-400" />
         </button>
         {showDateDropdown ? (
@@ -106,27 +107,51 @@ export function FiltersBar({
               aria-label="Rango de fechas"
               className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-800 dark:bg-gray-900"
             >
-              <div className="flex flex-col gap-1">
-                {presetOptions.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => {
-                      onDateRangeChange(option.value);
-                      setShowDateDropdown(false);
-                    }}
-                    className={`rounded-lg px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-800 ${
-                      dateRange === option.value
-                        ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
-                        : 'text-gray-700 dark:text-gray-200'
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
+              <div className="flex flex-col gap-2">
+              <div>
+                <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                  Meses
+                </p>
+                <div className="max-h-64 overflow-auto rounded-lg">
+                  {months.length === 0 ? (
+                    <p className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">Sin datos</p>
+                  ) : (
+                    months.map((month) => (
+                      <button
+                        key={month}
+                        type="button"
+                        onClick={() => {
+                          onMonthChange(month);
+                          setShowDateDropdown(false);
+                        }}
+                        className={`w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-800 ${
+                          selectedMonth === month
+                            ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
+                            : 'text-gray-700 dark:text-gray-200'
+                        }`}
+                      >
+                        {formatMonthLabel(month)}
+                      </button>
+                    ))
+                  )}
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onDateRangeChange('custom');
+                  setShowDateDropdown(false);
+                }}
+                className={`rounded-lg px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-800 ${
+                  dateRange === 'custom'
+                    ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'
+                    : 'text-gray-700 dark:text-gray-200'
+                }`}
+              >
+                Personalizado
+              </button>
               {dateRange === 'custom' ? (
-                <div className="mt-2 border-t border-gray-200 pt-3 dark:border-gray-800">
+                <div className="border-t border-gray-200 pt-3 dark:border-gray-800">
                   <label htmlFor="custom-start" className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
                     Desde
                   </label>
@@ -147,8 +172,14 @@ export function FiltersBar({
                     onChange={(event) => onCustomEndChange(event.target.value)}
                     className="w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
                   />
+                  {customInvalid ? (
+                    <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
+                      La fecha inicio no puede ser posterior a la fin.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
+            </div>
             </div>
           </>
         ) : null}

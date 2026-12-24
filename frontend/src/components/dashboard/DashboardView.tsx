@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import type { Category, DashboardSummary, Movement } from '../../types';
 import type { DashboardFilters } from '../../hooks/useDashboard';
+import { formatDate } from '../../lib/format';
+import { formatMonthLabel, getDateRange } from '../../lib/dateRange';
 import { SummaryCards } from './SummaryCards';
 import { FiltersBar } from './FiltersBar';
 import { MovementsTable } from './MovementsTable';
@@ -18,6 +20,10 @@ interface DashboardViewProps {
   isAdmin: boolean;
   filters: DashboardFilters;
   onFilterChange: (patch: Partial<DashboardFilters>) => void;
+  months: string[];
+  selectedMonth: string;
+  onMonthChange: (month: string) => void;
+  hasFilters: boolean;
   page: number;
   onPageChange: (page: number) => void;
   sort: 'date' | 'amount' | 'description';
@@ -47,6 +53,10 @@ export function DashboardView({
   isAdmin,
   filters,
   onFilterChange,
+  months,
+  selectedMonth,
+  onMonthChange,
+  hasFilters,
   page,
   onPageChange,
   sort,
@@ -71,12 +81,26 @@ export function DashboardView({
 }: DashboardViewProps) {
   const selectedAccount = accounts.find((account) => account.id === selectedAccountId) ?? null;
   const canUpload = selectedAccountId !== '';
-  const hasFilters =
-    filters.search !== '' ||
-    filters.category !== '' ||
-    filters.dateRange !== 'all' ||
-    filters.customStart !== '' ||
-    filters.customEnd !== '';
+  const range = getDateRange(
+    filters.dateRange,
+    new Date(),
+    filters.selectedMonth,
+    filters.customStart,
+    filters.customEnd,
+  );
+  const invalidCustom =
+    filters.dateRange === 'custom' &&
+    (!filters.customStart || !filters.customEnd || filters.customStart > filters.customEnd);
+  const periodTitle = invalidCustom
+    ? 'Rango personalizado no válido'
+    : filters.dateRange === 'month'
+      ? `Viendo: ${formatMonthLabel(filters.selectedMonth)}`
+      : `Viendo: ${formatDate(filters.customStart)} – ${formatDate(filters.customEnd)}`;
+  const periodDetail = invalidCustom
+    ? 'La fecha inicio debe ser anterior o igual a la fin.'
+    : filters.dateRange === 'month'
+      ? `${formatDate(range.start ?? '')} – ${formatDate(range.end ?? '')}`
+      : 'Rango personalizado';
 
   const updateFilter = (patch: Partial<DashboardFilters>) => {
     onFilterChange(patch);
@@ -87,7 +111,8 @@ export function DashboardView({
     updateFilter({
       search: '',
       category: '',
-      dateRange: 'all',
+      dateRange: 'month',
+      selectedMonth: '',
       customStart: '',
       customEnd: '',
     });
@@ -113,6 +138,19 @@ export function DashboardView({
         </div>
       ) : null}
 
+      <div
+        className={`rounded-xl border p-4 ${invalidCustom ? 'border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/50' : 'border-indigo-200 bg-indigo-50 dark:border-indigo-900 dark:bg-indigo-950/30'}`}
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className={`text-sm font-semibold ${invalidCustom ? 'text-red-800 dark:text-red-200' : 'text-indigo-900 dark:text-indigo-100'}`}>
+            {periodTitle}
+          </p>
+          <p className={`text-xs ${invalidCustom ? 'text-red-700 dark:text-red-300' : 'text-indigo-800/80 dark:text-indigo-200/80'}`}>
+            {periodDetail}
+          </p>
+        </div>
+      </div>
+
       <SummaryCards summary={summary} previousSummary={previousSummary} isLoading={isLoading} />
 
       <UploadCSV
@@ -131,6 +169,9 @@ export function DashboardView({
         search={filters.search}
         category={filters.category}
         dateRange={filters.dateRange}
+        selectedMonth={selectedMonth}
+        months={months}
+        onMonthChange={onMonthChange}
         customStart={filters.customStart}
         customEnd={filters.customEnd}
         categories={categories}

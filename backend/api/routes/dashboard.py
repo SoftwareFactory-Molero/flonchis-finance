@@ -40,6 +40,19 @@ def get_summary(
     )
 
 
+@router.get("/months")
+def get_months(
+    current_user: UserModel = Depends(get_current_user),
+    account_id: int | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    """Meses con movimientos para el alcance del usuario, del más reciente al más antiguo."""
+    q = build_movement_query(db, current_user, account_id)
+    month = func.substr(MovementModel.date, 1, 7).label("month")
+    rows = q.with_entities(month).distinct().order_by(month.desc()).all()
+    return {"months": [row[0] for row in rows]}
+
+
 @router.get("/by-category")
 def by_category(
     current_user: UserModel = Depends(get_current_user),

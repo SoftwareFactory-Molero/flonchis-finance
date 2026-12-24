@@ -13,6 +13,7 @@ export interface DashboardFilters {
   search: string;
   category: string;
   dateRange: DateRange;
+  selectedMonth: string;
   customStart: string;
   customEnd: string;
 }
@@ -24,6 +25,7 @@ export interface DashboardQueryOptions {
   accountId: number | '';
   sort: 'date' | 'amount' | 'description';
   order: 'asc' | 'desc';
+  periodReady?: boolean;
 }
 
 export interface UseDashboardResult {
@@ -51,6 +53,7 @@ export function useDashboard(options: DashboardQueryOptions): UseDashboardResult
     accountId,
     sort,
     order,
+    periodReady = true,
   } = options;
   const queryClient = useQueryClient();
 
@@ -62,6 +65,7 @@ export function useDashboard(options: DashboardQueryOptions): UseDashboardResult
       search: filters.search,
       category: filters.category,
       dateRange: filters.dateRange,
+      selectedMonth: filters.selectedMonth,
       customStart: filters.customStart,
       customEnd: filters.customEnd,
       sort,
@@ -74,30 +78,34 @@ export function useDashboard(options: DashboardQueryOptions): UseDashboardResult
     queryKey: ['dashboard', 'summary', params],
     queryFn: () => dashboard.summary(params),
     staleTime: 30_000,
+    enabled: periodReady,
   });
 
   const byCategory = useQuery({
     queryKey: ['dashboard', 'by-category', params],
     queryFn: () => dashboard.byCategory(params),
     staleTime: 30_000,
+    enabled: periodReady,
   });
 
   const movementsQuery = useQuery({
     queryKey: ['dashboard', 'movements', params],
     queryFn: () => movementsApi.listPage(params),
     staleTime: 30_000,
+    enabled: periodReady,
   });
 
   const previous = getPreviousRange(
     filters.dateRange,
     new Date(),
+    filters.selectedMonth,
     filters.customStart,
     filters.customEnd,
   );
 
   const previousSummary = useQuery({
     queryKey: ['dashboard', 'previous-summary', params, previous?.start ?? '', previous?.end ?? ''],
-    enabled: Boolean(previous),
+    enabled: periodReady && Boolean(previous),
     queryFn: () =>
       dashboard.summary({
         ...params,
@@ -141,7 +149,11 @@ export function useDashboard(options: DashboardQueryOptions): UseDashboardResult
 
   const error = summary.error ?? byCategory.error ?? movementsQuery.error ?? previousSummary.error;
   const isLoading =
-    summary.isLoading || byCategory.isLoading || movementsQuery.isLoading || previousSummary.isLoading;
+    !periodReady ||
+    summary.isLoading ||
+    byCategory.isLoading ||
+    movementsQuery.isLoading ||
+    previousSummary.isLoading;
 
   const refetch = async () => {
     await queryClient.invalidateQueries({ queryKey: ['dashboard'] });

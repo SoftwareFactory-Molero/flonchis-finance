@@ -104,6 +104,10 @@ export const dashboard = {
     fetchAPI<DashboardSummary>(`/dashboard/summary?${new URLSearchParams(params).toString()}`),
   byCategory: (params: Record<string, string>) =>
     fetchAPI<CategoryStat[]>(`/dashboard/by-category?${new URLSearchParams(params).toString()}`),
+  months: (accountId: number | '') =>
+    fetchAPI<{ months: string[] }>(
+      `/dashboard/months${accountId !== '' ? `?account_id=${accountId}` : ''}`,
+    ),
 };
 
 export const categories = {

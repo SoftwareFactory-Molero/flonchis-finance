@@ -17,7 +17,8 @@ import { Button } from './components/ui/button';
 import { useAuthSession } from './hooks/useAuthSession';
 import { useCategories } from './hooks/useCategories';
 import { useDashboard, type DashboardFilters } from './hooks/useDashboard';
-import { getPageCount } from './lib/dateRange';
+import { useDashboardMonths } from './hooks/useDashboardMonths';
+import { getPageCount, toMonthISO } from './lib/dateRange';
 import { errorMessage } from './lib/errors';
 import type { Movement, MovementInput, User } from './types';
 
@@ -39,7 +40,8 @@ const PAGE_SIZE = 50;
 const EMPTY_FILTERS: DashboardFilters = {
   search: '',
   category: '',
-  dateRange: 'all',
+  dateRange: 'month',
+  selectedMonth: '',
   customStart: '',
   customEnd: '',
 };
@@ -60,13 +62,40 @@ export default function App() {
   const [notice, setNotice] = useState<Notice>(null);
 
   const { categoriesList, palette } = useCategories(user);
+  const { data: monthsData, isLoading: isMonthsLoading } = useDashboardMonths(selectedAccountId);
+  const months = monthsData?.months ?? [];
+  const latestMonth = months[0] ?? toMonthISO();
+  const effectiveFilters: DashboardFilters =
+    filters.dateRange === 'month'
+      ? {
+          ...filters,
+          selectedMonth:
+            filters.selectedMonth && months.includes(filters.selectedMonth)
+              ? filters.selectedMonth
+              : latestMonth,
+        }
+      : filters;
+  const periodReady =
+    !isMonthsLoading &&
+    Boolean(effectiveFilters.selectedMonth) &&
+    (filters.dateRange !== 'custom' ||
+      (filters.customStart !== '' &&
+        filters.customEnd !== '' &&
+        filters.customStart <= filters.customEnd));
+  const hasFilters =
+    filters.search !== '' ||
+    filters.category !== '' ||
+    filters.dateRange === 'custom' ||
+    filters.selectedMonth !== '';
+
   const dashboard = useDashboard({
-    filters,
+    filters: effectiveFilters,
     page,
     pageSize: PAGE_SIZE,
     accountId: selectedAccountId,
     sort,
     order,
+    periodReady,
   });
 
   useEffect(() => {
@@ -110,6 +139,13 @@ export default function App() {
 
   const handleAccountChange = (value: string) => {
     setSelectedAccountId(value === '' ? '' : Number(value));
+    setFilters((current) => ({
+      ...current,
+      dateRange: 'month',
+      selectedMonth: '',
+      customStart: '',
+      customEnd: '',
+    }));
     setPage(1);
   };
 
@@ -327,8 +363,12 @@ export default function App() {
             accounts={accounts}
             selectedAccountId={selectedAccountId}
             isAdmin={user.is_admin}
-            filters={filters}
+            filters={effectiveFilters}
             onFilterChange={updateFilters}
+            months={months}
+            selectedMonth={effectiveFilters.selectedMonth}
+            onMonthChange={(month) => updateFilters({ dateRange: 'month', selectedMonth: month })}
+            hasFilters={hasFilters}
             page={page}
             onPageChange={handlePageChange}
             sort={sort}
