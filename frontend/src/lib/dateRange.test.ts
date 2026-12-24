@@ -31,6 +31,12 @@ describe('dateRange', () => {
     });
   });
 
+  it('no calcula el periodo anterior de un rango personalizado invertido', () => {
+    expect(
+      getPreviousRange('custom', now, '', '2026-12-31', '2026-12-01'),
+    ).toBeNull();
+  });
+
   it('usa el rango personalizado', () => {
     expect(
       getDateRange('custom', now, '', '2026-01-01', '2026-01-31'),

@@ -97,13 +97,15 @@ export function useDashboard(options: DashboardQueryOptions): UseDashboardResult
     enabled: periodReady,
   });
 
-  const previous = getPreviousRange(
-    filters.dateRange,
-    new Date(),
-    filters.selectedMonth,
-    filters.customStart,
-    filters.customEnd,
-  );
+  const previous = periodReady
+    ? getPreviousRange(
+        filters.dateRange,
+        new Date(),
+        filters.selectedMonth,
+        filters.customStart,
+        filters.customEnd,
+      )
+    : null;
 
   const previousSummary = useQuery({
     queryKey: ['dashboard', 'previous-summary', params, previous?.start ?? '', previous?.end ?? ''],

@@ -128,6 +128,7 @@ export function getPreviousRange(
   if (!current.start) return null;
 
   if (range === 'custom') {
+    if (!current.start || !current.end || current.start > current.end) return null;
     const days = diffInDaysISO(current.start, current.end) + 1;
     const end = addDaysISO(current.start, -1);
     return { start: addDaysISO(end, -(days - 1)), end };
