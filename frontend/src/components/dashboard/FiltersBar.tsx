@@ -138,10 +138,7 @@ export function FiltersBar({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  onDateRangeChange('custom');
-                  setShowDateDropdown(false);
-                }}
+                onClick={() => onDateRangeChange('custom')}
                 className={`rounded-lg px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-800 ${
                   dateRange === 'custom'
                     ? 'bg-indigo-50 font-medium text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300'

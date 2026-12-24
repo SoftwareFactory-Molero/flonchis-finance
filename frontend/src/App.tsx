@@ -367,7 +367,14 @@ export default function App() {
             onFilterChange={updateFilters}
             months={months}
             selectedMonth={effectiveFilters.selectedMonth}
-            onMonthChange={(month) => updateFilters({ dateRange: 'month', selectedMonth: month })}
+            onMonthChange={(month) =>
+              updateFilters({
+                dateRange: 'month',
+                selectedMonth: month,
+                customStart: '',
+                customEnd: '',
+              })
+            }
             hasFilters={hasFilters}
             page={page}
             onPageChange={handlePageChange}
