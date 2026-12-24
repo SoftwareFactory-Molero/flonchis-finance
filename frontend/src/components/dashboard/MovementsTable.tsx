@@ -104,8 +104,8 @@ export function MovementsTable({
   isFetching,
   isMobile: isMobileProp,
 }: MovementsTableProps) {
-  const isMobileQuery = useMediaQuery('(min-width: 768px)');
-  const isMobile = isMobileProp ?? isMobileQuery;
+  const isDesktopQuery = useMediaQuery('(min-width: 768px)');
+  const isMobile = isMobileProp ?? !isDesktopQuery;
 
   const handleExport = () => {
     if (movements.length === 0) return;

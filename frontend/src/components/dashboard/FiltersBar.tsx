@@ -105,7 +105,7 @@ export function FiltersBar({
             <div
               role="dialog"
               aria-label="Rango de fechas"
-              className="absolute right-0 z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-800 dark:bg-gray-900"
+              className={`fixed inset-x-2 bottom-2 z-30 max-h-[80dvh] overflow-auto rounded-2xl border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-800 dark:bg-gray-900 md:absolute md:right-0 md:left-auto md:top-auto md:bottom-auto md:z-20 md:mt-2 md:max-h-none md:overflow-visible md:w-72`}
             >
               <div className="flex flex-col gap-2">
               <div>

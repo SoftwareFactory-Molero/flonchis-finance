@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { MovementsTable } from './MovementsTable';
 import type { Movement } from '../../types';
 
+vi.mock('../../hooks/useMediaQuery', () => ({
+  useMediaQuery: () => false,
+}));
+
 const movements: Movement[] = [
   {
     id: 1,
@@ -68,6 +72,34 @@ describe('MovementsTable', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /siguiente/i }));
     expect(onPageChange).toHaveBeenCalledWith(2);
+  });
+
+  it('usa tarjetas por defecto en móvil', () => {
+    render(
+      <MovementsTable
+        movements={movements}
+        total={100}
+        page={1}
+        pageCount={2}
+        sort="date"
+        order="desc"
+        onSortChange={vi.fn()}
+        onPageChange={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onRecategorize={vi.fn()}
+        onCreate={vi.fn()}
+        categories={[{ id: 1, name: 'Vivienda', color: '#2563eb' }, { id: 2, name: 'Restauración', color: '#f59e0b' }]}
+        palette={{ Vivienda: '#2563eb', Restauración: '#f59e0b' }}
+        accountNameById={{ 1: 'Cuenta principal', 2: 'Ahorros' }}
+        isLoading={false}
+        isFetching={false}
+      />,
+    );
+
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.getByText('Alquiler')).toBeInTheDocument();
+    expect(screen.getByText('-€900.00')).toBeInTheDocument();
   });
 
   it('ofrece una acción cuando no hay movimientos', async () => {
