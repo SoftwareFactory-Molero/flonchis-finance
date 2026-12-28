@@ -48,8 +48,12 @@ El watcher los detecta automáticamente, parsea, deduplica y categoriza.
 - Docker + Docker Compose
 - Ollama instalado localmente en `host.docker.internal:11434` (opcional, para IA)
 
+## Project
+
+https://github.com/orgs/SoftwareFactory-Molero/projects/14
+
 ## Estructura
 
 - `backend/` — FastAPI (movimientos, dashboard, reglas, watchdog)
 - `frontend/` — React + Vite + Tailwind + Recharts
-- `docs/` — PRD y arquitectura
+- `docs/` — [PRD](docs/PRD.md) y [arquitectura](docs/ARCHITECTURE.md)
